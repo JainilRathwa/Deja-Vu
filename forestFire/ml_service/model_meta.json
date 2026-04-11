@@ -19,6 +19,12 @@
     "precip_30d",
     "soil_moisture",
     "evapotransp",
+    "vpd_max",
+    "dewpoint_mean",
+    "ffmc",
+    "isi",
+    "bui",
+    "fwi",
     "lai_high_veg",
     "lai_low_veg",
     "lai_total",
@@ -35,13 +41,15 @@
     2022,
     2023
   ],
-  "roc_auc": 1.0,
+  "version": "2.0",
+  "roc_auc": 0.9134,
   "trained_at": "2026-04-11T12:29:49.343308",
   "data_sources": [
     "NASA FIRMS (fire detections)",
-    "Open-Meteo Archive (temperature, humidity, wind, precipitation, soil moisture, ET0)",
-    "ERA5-Land via Open-Meteo (leaf area index - NDVI proxy)",
-    "SRTM via srtm.py (elevation, slope, aspect)"
+    "Open-Meteo Archive (temperature, humidity, wind, precipitation, soil moisture, ET0, VPD, dew point)",
+    "ERA5-Land via Open-Meteo (leaf area index - vegetation proxy)",
+    "SRTM via srtm.py (elevation, slope, aspect)",
+    "Computed: Fire Weather Index (FFMC, ISI, BUI, FWI) - Canadian standard / India FSI"
   ],
   "feature_groups": {
     "location": [
@@ -69,7 +77,15 @@
       "precip_day",
       "precip_30d",
       "soil_moisture",
-      "evapotransp"
+      "evapotransp",
+      "vpd_max",
+      "dewpoint_mean"
+    ],
+    "fwi": [
+      "ffmc",
+      "isi",
+      "bui",
+      "fwi"
     ],
     "vegetation": [
       "lai_high_veg",
