@@ -1,0 +1,94 @@
+{
+  "feature_cols": [
+    "lat",
+    "lon",
+    "lat_norm",
+    "lon_norm",
+    "month_sin",
+    "month_cos",
+    "doy_sin",
+    "doy_cos",
+    "brightness",
+    "frp",
+    "confidence",
+    "temp_max",
+    "humidity_mean",
+    "wind_max",
+    "wind_direction",
+    "precip_day",
+    "precip_30d",
+    "soil_moisture",
+    "evapotransp",
+    "lai_high_veg",
+    "lai_low_veg",
+    "lai_total",
+    "elevation",
+    "slope",
+    "aspect_sin",
+    "aspect_cos"
+  ],
+  "source": "VIIRS_SNPP_SP",
+  "train_years": [
+    2019,
+    2020,
+    2021,
+    2022,
+    2023
+  ],
+  "roc_auc": 1.0,
+  "trained_at": "2026-04-11T12:29:49.343308",
+  "data_sources": [
+    "NASA FIRMS (fire detections)",
+    "Open-Meteo Archive (temperature, humidity, wind, precipitation, soil moisture, ET0)",
+    "ERA5-Land via Open-Meteo (leaf area index - NDVI proxy)",
+    "SRTM via srtm.py (elevation, slope, aspect)"
+  ],
+  "feature_groups": {
+    "location": [
+      "lat",
+      "lon",
+      "lat_norm",
+      "lon_norm"
+    ],
+    "time": [
+      "month_sin",
+      "month_cos",
+      "doy_sin",
+      "doy_cos"
+    ],
+    "satellite": [
+      "brightness",
+      "frp",
+      "confidence"
+    ],
+    "weather": [
+      "temp_max",
+      "humidity_mean",
+      "wind_max",
+      "wind_direction",
+      "precip_day",
+      "precip_30d",
+      "soil_moisture",
+      "evapotransp"
+    ],
+    "vegetation": [
+      "lai_high_veg",
+      "lai_low_veg",
+      "lai_total"
+    ],
+    "terrain": [
+      "elevation",
+      "slope",
+      "aspect_sin",
+      "aspect_cos"
+    ]
+  },
+  "india_bbox": {
+    "west": 68.0,
+    "east": 97.5,
+    "south": 8.0,
+    "north": 37.5
+  },
+  "weather_grid_deg": 0.25,
+  "terrain_grid_deg": 0.05
+}

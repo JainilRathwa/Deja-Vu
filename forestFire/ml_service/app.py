@@ -1,137 +1,302 @@
 """
-Forest Fire Risk Predictor - Flask API
-Endpoints: /regions, /predict-grid, /predict, /health
+app.py  —  ForestFire India ML Service  (Full Feature Set)
+===========================================================
+Loads model.pkl trained with train_model.py (full features)
+and serves predictions via REST endpoints.
+
+Endpoints
+─────────
+GET  /health
+POST /predict       — single point risk score
+POST /heatmap       — risk grid over a bbox
+GET  /heatmap/india — cached 0.5° India grid (current month)
 """
-from flask import Flask, request, jsonify
+
+import json
+import logging
+import math
+import os
+import pickle
+from datetime import datetime
+
+import numpy as np
+import requests
+from flask import Flask, jsonify, request
 from flask_cors import CORS
-import pickle, os, numpy as np
+
+logging.basicConfig(level=logging.INFO,
+                    format="%(asctime)s [%(levelname)s] %(message)s")
+log = logging.getLogger(__name__)
+
+MODEL_PATH = os.environ.get("MODEL_PATH", "model.pkl")
+META_PATH  = os.environ.get("META_PATH",  "model_meta.json")
+PORT       = int(os.environ.get("PORT", 5001))
 
 app = Flask(__name__)
 CORS(app)
 
-MODEL_PATH = os.path.join(os.path.dirname(__file__), 'model.pkl')
-model = None
-if os.path.exists(MODEL_PATH):
-    with open(MODEL_PATH, 'rb') as f:
-        model = pickle.load(f)
-    print("Model loaded ✓")
-else:
-    print("WARNING: model.pkl not found. Run train_model.py first.")
+# ─── Load model ───────────────────────────────────────────────────────────────
+try:
+    with open(MODEL_PATH, "rb") as f:
+        MODEL = pickle.load(f)
+    with open(META_PATH) as f:
+        META  = json.load(f)
+    FEATURE_COLS = META["feature_cols"]
+    INDIA_BBOX   = META.get("india_bbox", {"west":68,"east":97.5,"south":8,"north":37.5})
+    WEATHER_GRID = META.get("weather_grid_deg", 0.25)
+    log.info("Model loaded. %d features. ROC-AUC: %.4f",
+             len(FEATURE_COLS), META.get("roc_auc", 0))
+except FileNotFoundError:
+    log.warning("model.pkl not found — run train_model.py first.")
+    MODEL, META, FEATURE_COLS = None, {}, []
+    INDIA_BBOX   = {"west":68,"east":97.5,"south":8,"north":37.5}
+    WEATHER_GRID = 0.25
 
-# ── Indian Forest Regions with realistic seasonal climate params ─────────────
-REGIONS = [
-    {"id":"corbett","name":"Jim Corbett NP","state":"Uttarakhand","lat":29.53,"lng":78.77,
-     "climate":{"Temperature":35,"RH":35,"Ws":18,"Rain":0.2,"FFMC":82,"DMC":7.5,"DC":22,"ISI":4.8,"BUI":9.2,"FWI":3.1}},
-    {"id":"sundarbans","name":"Sundarbans","state":"West Bengal","lat":21.94,"lng":88.88,
-     "climate":{"Temperature":30,"RH":78,"Ws":12,"Rain":2.1,"FFMC":62,"DMC":3.5,"DC":8,"ISI":1.2,"BUI":4.0,"FWI":0.8}},
-    {"id":"kaziranga","name":"Kaziranga NP","state":"Assam","lat":26.58,"lng":93.17,
-     "climate":{"Temperature":28,"RH":72,"Ws":10,"Rain":1.8,"FFMC":65,"DMC":4.2,"DC":10,"ISI":1.5,"BUI":4.8,"FWI":1.0}},
-    {"id":"kanha","name":"Kanha Tiger Reserve","state":"Madhya Pradesh","lat":22.33,"lng":80.61,
-     "climate":{"Temperature":38,"RH":32,"Ws":16,"Rain":0.0,"FFMC":84,"DMC":8.2,"DC":23,"ISI":5.2,"BUI":9.8,"FWI":3.5}},
-    {"id":"bandipur","name":"Bandipur NP","state":"Karnataka","lat":11.67,"lng":76.63,
-     "climate":{"Temperature":36,"RH":38,"Ws":20,"Rain":0.0,"FFMC":83,"DMC":8.0,"DC":22,"ISI":5.8,"BUI":9.5,"FWI":3.8}},
-    {"id":"periyar","name":"Periyar NP","state":"Kerala","lat":9.46,"lng":77.17,
-     "climate":{"Temperature":27,"RH":80,"Ws":8,"Rain":3.5,"FFMC":55,"DMC":2.8,"DC":6,"ISI":0.8,"BUI":3.2,"FWI":0.5}},
-    {"id":"ranthambore","name":"Ranthambore NP","state":"Rajasthan","lat":26.02,"lng":76.50,
-     "climate":{"Temperature":41,"RH":22,"Ws":22,"Rain":0.0,"FFMC":87,"DMC":9.8,"DC":26,"ISI":7.5,"BUI":12.0,"FWI":5.2}},
-    {"id":"pench","name":"Pench Tiger Reserve","state":"Madhya Pradesh","lat":21.68,"lng":79.31,
-     "climate":{"Temperature":39,"RH":28,"Ws":17,"Rain":0.0,"FFMC":85,"DMC":8.8,"DC":24,"ISI":6.0,"BUI":10.5,"FWI":4.2}},
-    {"id":"nagarhole","name":"Nagarhole NP","state":"Karnataka","lat":12.00,"lng":76.13,
-     "climate":{"Temperature":34,"RH":45,"Ws":15,"Rain":0.0,"FFMC":80,"DMC":7.0,"DC":20,"ISI":4.0,"BUI":8.3,"FWI":2.8}},
-    {"id":"mudumalai","name":"Mudumalai NP","state":"Tamil Nadu","lat":11.56,"lng":76.62,
-     "climate":{"Temperature":35,"RH":42,"Ws":18,"Rain":0.0,"FFMC":81,"DMC":7.5,"DC":21,"ISI":4.5,"BUI":8.9,"FWI":3.1}},
-    {"id":"tadoba","name":"Tadoba NP","state":"Maharashtra","lat":20.23,"lng":79.33,
-     "climate":{"Temperature":40,"RH":25,"Ws":19,"Rain":0.0,"FFMC":86,"DMC":9.2,"DC":25,"ISI":6.8,"BUI":11.2,"FWI":4.8}},
-    {"id":"simlipal","name":"Simlipal NP","state":"Odisha","lat":21.82,"lng":86.33,
-     "climate":{"Temperature":37,"RH":38,"Ws":16,"Rain":0.0,"FFMC":83,"DMC":8.0,"DC":22,"ISI":5.0,"BUI":9.5,"FWI":3.5}},
-    {"id":"valley_of_flowers","name":"Valley of Flowers","state":"Uttarakhand","lat":30.72,"lng":79.61,
-     "climate":{"Temperature":18,"RH":70,"Ws":10,"Rain":1.0,"FFMC":60,"DMC":3.0,"DC":7,"ISI":1.0,"BUI":3.5,"FWI":0.6}},
-    {"id":"dudhwa","name":"Dudhwa NP","state":"Uttar Pradesh","lat":28.48,"lng":80.79,
-     "climate":{"Temperature":36,"RH":40,"Ws":14,"Rain":0.0,"FFMC":82,"DMC":7.8,"DC":21,"ISI":4.8,"BUI":9.2,"FWI":3.2}},
-    {"id":"gir","name":"Gir Forest NP","state":"Gujarat","lat":21.12,"lng":70.82,
-     "climate":{"Temperature":40,"RH":27,"Ws":20,"Rain":0.0,"FFMC":86,"DMC":9.0,"DC":25,"ISI":6.5,"BUI":10.9,"FWI":4.6}},
-]
+_india_cache: dict = {}
 
-def risk_label(prob):
-    if prob < 0.25: return "Low",     "#22c55e"
-    if prob < 0.50: return "Moderate","#f59e0b"
-    if prob < 0.75: return "High",    "#ef4444"
-    return                  "Critical","#7f1d1d"
 
-def perturb(base: dict, dlat: float, dlng: float, seed: int) -> dict:
-    """Apply spatial variation to climate params."""
-    rng = np.random.default_rng(seed)
-    scale = {"Temperature":3,"RH":10,"Ws":5,"Rain":1.5,
-             "FFMC":6,"DMC":2,"DC":4,"ISI":1.5,"BUI":2,"FWI":1}
-    # farther from center → slightly different conditions
-    dist = (dlat**2 + dlng**2)**0.5
-    return {k: max(0, base[k] + rng.normal(0, scale[k]*0.4) + dist*rng.choice([-1,1])*0.5)
-            for k in base}
+# ─── Weather fetch (live Open-Meteo) ─────────────────────────────────────────
 
-@app.get('/health')
+def snap(val, grid=None):
+    g = grid or WEATHER_GRID
+    return round(round(val / g) * g, 4)
+
+
+def fetch_live_weather(lat, lon, date_str):
+    """Fetch real weather from Open-Meteo for the given location and date."""
+    lat_s, lon_s = snap(lat), snap(lon)
+    url = (
+        "https://archive-api.open-meteo.com/v1/archive"
+        f"?latitude={lat_s}&longitude={lon_s}"
+        f"&start_date={date_str}&end_date={date_str}"
+        "&daily=temperature_2m_max,relative_humidity_2m_mean,"
+        "wind_speed_10m_max,wind_direction_10m_dominant,"
+        "precipitation_sum,soil_moisture_0_to_7cm_mean,"
+        "et0_fao_evapotranspiration"
+        "&timezone=Asia%2FKolkata"
+    )
+    try:
+        r = requests.get(url, timeout=10).json()
+        d = r.get("daily", {})
+        if not d or "time" not in d:
+            return None
+        return {
+            "temp_max":      float(d.get("temperature_2m_max",       [30])[0] or 30),
+            "humidity_mean": float(d.get("relative_humidity_2m_mean",[55])[0] or 55),
+            "wind_max":      float(d.get("wind_speed_10m_max",        [10])[0] or 10),
+            "wind_direction":float(d.get("wind_direction_10m_dominant",[225])[0] or 225),
+            "precip_day":    float(d.get("precipitation_sum",         [0])[0]  or 0),
+            "soil_moisture": float(d.get("soil_moisture_0_to_7cm_mean",[0.2])[0] or 0.2),
+            "evapotransp":   float(d.get("et0_fao_evapotranspiration", [4])[0]  or 4),
+        }
+    except Exception:
+        return None
+
+
+# ─── Feature building ─────────────────────────────────────────────────────────
+
+def build_features(lat, lon, date, weather_override=None,
+                   brightness=300.0, frp=5.0, confidence=60.0):
+    """
+    Build a single feature vector matching FEATURE_COLS order.
+    weather_override: dict with live weather values (optional; uses defaults if None).
+    """
+    month = date.month
+    doy   = date.timetuple().tm_yday
+
+    # Weather defaults (representative India average)
+    wx = dict(
+        temp_max=32.0, humidity_mean=55.0, wind_max=12.0,
+        wind_direction=225.0, precip_day=0.0, precip_30d=15.0,
+        soil_moisture=0.18, evapotransp=4.5,
+        lai_high_veg=1.4, lai_low_veg=0.9, lai_total=2.3,
+    )
+    if weather_override:
+        wx.update(weather_override)
+        # precip_30d not available from single-day fetch — approximate
+        if "precip_30d" not in weather_override:
+            wx["precip_30d"] = wx["precip_day"] * 15
+
+    feat_map = {
+        "lat":        lat,
+        "lon":        lon,
+        "lat_norm":   (lat - INDIA_BBOX["south"]) / (INDIA_BBOX["north"] - INDIA_BBOX["south"]),
+        "lon_norm":   (lon - INDIA_BBOX["west"])  / (INDIA_BBOX["east"]  - INDIA_BBOX["west"]),
+        "month_sin":  math.sin(2 * math.pi * month / 12),
+        "month_cos":  math.cos(2 * math.pi * month / 12),
+        "doy_sin":    math.sin(2 * math.pi * doy   / 365),
+        "doy_cos":    math.cos(2 * math.pi * doy   / 365),
+        "brightness": brightness,
+        "frp":        frp,
+        "confidence": confidence,
+        **wx,
+        # Terrain defaults (flat, mid-elevation India average)
+        "elevation":  500.0,
+        "slope":      8.0,
+        "aspect_sin": math.sin(math.radians(180)),
+        "aspect_cos": math.cos(math.radians(180)),
+    }
+    return [feat_map[c] for c in FEATURE_COLS]
+
+
+def risk_label(score):
+    if score >= 0.75: return "critical"
+    if score >= 0.55: return "high"
+    if score >= 0.35: return "moderate"
+    if score >= 0.15: return "low"
+    return "minimal"
+
+
+# ─── Routes ───────────────────────────────────────────────────────────────────
+
+@app.route("/health")
 def health():
-    return jsonify({"status":"ok","model_loaded": model is not None})
-
-@app.get('/regions')
-def get_regions():
-    return jsonify({"regions": [{k:v for k,v in r.items() if k!='climate'} for r in REGIONS]})
-
-@app.post('/predict-grid')
-def predict_grid():
-    """Return heatmap grid for a selected region."""
-    if model is None:
-        return jsonify({"error":"Model not loaded"}), 503
-    body = request.get_json()
-    region_id = body.get("region_id")
-    region = next((r for r in REGIONS if r["id"] == region_id), None)
-    if not region:
-        return jsonify({"error": "Unknown region"}), 400
-
-    base = region["climate"]
-    center_lat, center_lng = region["lat"], region["lng"]
-    GRID = 9   # 9×9 = 81 points
-    SPAN = 1.2 # degrees
-
-    lats = np.linspace(center_lat - SPAN, center_lat + SPAN, GRID)
-    lngs = np.linspace(center_lng - SPAN, center_lng + SPAN, GRID)
-
-    points = []
-    rows = []
-    coords = []
-    seed = 0
-    for lat in lats:
-        for lng in lngs:
-            p = perturb(base, lat - center_lat, lng - center_lng, seed)
-            seed += 1
-            rows.append([p["Temperature"],p["RH"],p["Ws"],p["Rain"],
-                         p["FFMC"],p["DMC"],p["DC"],p["ISI"],p["BUI"],p["FWI"]])
-            coords.append((lat, lng))
-
-    import pandas as pd
-    probs = model.predict_proba(pd.DataFrame(rows,
-        columns=["Temperature","RH","Ws","Rain","FFMC","DMC","DC","ISI","BUI","FWI"]))[:,1]
-
-    for (lat, lng), prob in zip(coords, probs):
-        label, color = risk_label(prob)
-        points.append({"lat": round(float(lat),4), "lng": round(float(lng),4),
-                        "probability": round(float(prob),4),
-                        "risk_label": label, "color": color})
-
-    # Overall region risk = center prediction
-    center_row = [[base["Temperature"],base["RH"],base["Ws"],base["Rain"],
-                   base["FFMC"],base["DMC"],base["DC"],base["ISI"],base["BUI"],base["FWI"]]]
-    center_prob = float(model.predict_proba(pd.DataFrame(center_row,
-        columns=["Temperature","RH","Ws","Rain","FFMC","DMC","DC","ISI","BUI","FWI"]))[0][1])
-    label, color = risk_label(center_prob)
-
     return jsonify({
-        "region": region["name"], "state": region["state"],
-        "center": {"lat": center_lat, "lng": center_lng},
-        "overall_probability": round(center_prob, 4),
-        "overall_risk_label": label, "overall_color": color,
-        "risk_score": round(center_prob * 100, 1),
-        "points": points
+        "status":       "ok",
+        "model_loaded": MODEL is not None,
+        "features":     len(FEATURE_COLS),
+        "trained_at":   META.get("trained_at"),
+        "roc_auc":      META.get("roc_auc"),
+        "data_sources": META.get("data_sources", []),
     })
 
-if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5001, debug=True)
+
+@app.route("/predict", methods=["POST"])
+def predict():
+    """
+    Single-point risk prediction.
+    Body: { lat, lon, date?, brightness?, frp?, conf?, fetch_weather? }
+    Set fetch_weather=true to pull live Open-Meteo weather for the date.
+    """
+    if MODEL is None:
+        return jsonify({"error": "Model not loaded."}), 503
+
+    data = request.get_json(force=True)
+    try:
+        lat  = float(data["lat"])
+        lon  = float(data["lon"])
+        date = datetime.fromisoformat(
+            data.get("date", datetime.utcnow().date().isoformat())
+        )
+    except (KeyError, ValueError) as e:
+        return jsonify({"error": str(e)}), 400
+
+    if not (INDIA_BBOX["south"] <= lat <= INDIA_BBOX["north"] and
+            INDIA_BBOX["west"]  <= lon <= INDIA_BBOX["east"]):
+        return jsonify({"error": "Coordinates outside India"}), 400
+
+    # Optionally fetch real weather
+    wx = None
+    if data.get("fetch_weather", False):
+        wx = fetch_live_weather(lat, lon, date.date().isoformat())
+
+    feats = build_features(
+        lat, lon, date,
+        weather_override=wx,
+        brightness=float(data.get("brightness", 300.0)),
+        frp=float(data.get("frp", 5.0)),
+        confidence=float(data.get("conf", 60.0)),
+    )
+
+    prob  = float(MODEL.predict_proba([feats])[0][1])
+    label = risk_label(prob)
+
+    return jsonify({
+        "lat":          lat,
+        "lon":          lon,
+        "date":         date.isoformat(),
+        "risk_score":   round(prob, 4),
+        "risk_label":   label,
+        "weather_used": wx is not None,
+    })
+
+
+@app.route("/heatmap", methods=["POST"])
+def heatmap():
+    """
+    Risk grid over a bounding box.
+    Body: { date, resolution?, bbox?, fetch_weather? }
+    """
+    if MODEL is None:
+        return jsonify({"error": "Model not loaded."}), 503
+
+    data = request.get_json(force=True)
+    try:
+        date = datetime.fromisoformat(
+            data.get("date", datetime.utcnow().date().isoformat())
+        )
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    res  = float(data.get("resolution", 0.5))
+    bbox = data.get("bbox", INDIA_BBOX)
+
+    lats = np.arange(bbox["south"], bbox["north"], res)
+    lons = np.arange(bbox["west"],  bbox["east"],  res)
+
+    # Build feature matrix (no per-cell weather to keep response fast)
+    rows = [build_features(float(lat), float(lon), date)
+            for lat in lats for lon in lons]
+
+    probs = MODEL.predict_proba(np.array(rows))[:, 1]
+
+    cells, idx = [], 0
+    for lat in lats:
+        for lon in lons:
+            s = float(probs[idx])
+            cells.append({
+                "lat":        round(float(lat), 4),
+                "lon":        round(float(lon), 4),
+                "risk_score": round(s, 4),
+                "risk_label": risk_label(s),
+            })
+            idx += 1
+
+    return jsonify({
+        "date":       date.isoformat(),
+        "resolution": res,
+        "bbox":       bbox,
+        "cells":      cells,
+    })
+
+
+@app.route("/heatmap/india")
+def heatmap_india():
+    """Cached 0.5° India grid for the current month (resets on 1st of each month)."""
+    if MODEL is None:
+        return jsonify({"error": "Model not loaded."}), 503
+
+    date_key = datetime.utcnow().replace(day=1).date().isoformat()
+
+    if date_key not in _india_cache:
+        date  = datetime.fromisoformat(date_key)
+        lats  = np.arange(INDIA_BBOX["south"], INDIA_BBOX["north"], 0.5)
+        lons  = np.arange(INDIA_BBOX["west"],  INDIA_BBOX["east"],  0.5)
+        rows  = [build_features(float(la), float(lo), date)
+                 for la in lats for lo in lons]
+        probs = MODEL.predict_proba(np.array(rows))[:, 1]
+
+        cells, i = [], 0
+        for la in lats:
+            for lo in lons:
+                s = float(probs[i])
+                cells.append({
+                    "lat":        round(float(la), 4),
+                    "lon":        round(float(lo), 4),
+                    "risk_score": round(s, 4),
+                    "risk_label": risk_label(s),
+                })
+                i += 1
+
+        _india_cache[date_key] = {
+            "date": date_key, "resolution": 0.5,
+            "bbox": INDIA_BBOX, "cells": cells,
+        }
+        log.info("India heatmap cached for %s (%d cells)", date_key, len(cells))
+
+    return jsonify(_india_cache[date_key])
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=PORT,
+            debug=os.environ.get("DEBUG","false").lower()=="true")

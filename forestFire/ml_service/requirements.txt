@@ -1,5 +1,15 @@
 flask==3.0.3
 flask-cors==4.0.1
-scikit-learn==1.5.1
 numpy==1.26.4
 pandas==2.2.2
+scikit-learn==1.5.0
+requests==2.32.3
+gunicorn==22.0.0
+# Terrain elevation tiles
+srtm.py==0.3.5
+# Numerical helpers
+scipy==1.13.1
+# Progress bars
+tqdm==4.66.4
+# Parquet caching
+pyarrow==16.1.0
