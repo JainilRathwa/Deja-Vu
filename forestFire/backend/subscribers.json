@@ -1,0 +1,79 @@
+[
+  {
+    "id": "1776415195587",
+    "name": "Subscriber",
+    "email": "raviratnakar0611@gmail.com",
+    "phone": null,
+    "zones": [],
+    "threshold": 0.6,
+    "subscribedAt": "2026-04-17T08:39:55.587Z",
+    "lastAlertAt": null,
+    "alertCount": 0
+  },
+  {
+    "id": "1776415269194",
+    "name": "Subscriber",
+    "email": "jainilrathwa07@gmail.com",
+    "phone": null,
+    "zones": [],
+    "threshold": 0.6,
+    "subscribedAt": "2026-04-17T08:41:09.195Z",
+    "lastAlertAt": null,
+    "alertCount": 0
+  },
+  {
+    "id": "1776444051430",
+    "name": "Subscriber",
+    "email": "bcs_2025072@iiitm.ac.in",
+    "phone": null,
+    "zones": [],
+    "threshold": 0.6,
+    "subscribedAt": "2026-04-17T16:40:51.430Z",
+    "lastAlertAt": null,
+    "alertCount": 0
+  },
+  {
+    "id": "1776444801013",
+    "name": "Subscriber",
+    "email": "bcs_2025059@iiitm.ac.in",
+    "phone": null,
+    "zones": [],
+    "threshold": 0.6,
+    "subscribedAt": "2026-04-17T16:53:21.013Z",
+    "lastAlertAt": null,
+    "alertCount": 0
+  },
+  {
+    "id": "1776444824631",
+    "name": "Subscriber",
+    "email": "imt_2025006@iiitm.ac.in",
+    "phone": null,
+    "zones": [],
+    "threshold": 0.6,
+    "subscribedAt": "2026-04-17T16:53:44.631Z",
+    "lastAlertAt": null,
+    "alertCount": 0
+  },
+  {
+    "id": "1776445206238",
+    "name": "Subscriber",
+    "email": "bcs_2025074@iiitm.ac.in",
+    "phone": null,
+    "zones": [],
+    "threshold": 0.6,
+    "subscribedAt": "2026-04-17T17:00:06.238Z",
+    "lastAlertAt": null,
+    "alertCount": 0
+  },
+  {
+    "id": "1776445248401",
+    "name": "Subscriber",
+    "email": "anirudhmadhavan193@gmail.com",
+    "phone": null,
+    "zones": [],
+    "threshold": 0.6,
+    "subscribedAt": "2026-04-17T17:00:48.402Z",
+    "lastAlertAt": null,
+    "alertCount": 0
+  }
+]

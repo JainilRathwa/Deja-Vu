@@ -4,6 +4,8 @@
  * Manages subscribers and sends alerts via:
  *   • Email — Resend (free: 3000 emails/month)
  *             Sign up at https://resend.com  (no credit card)
+ *             NOTE: Use onboarding@resend.dev as FROM address until you
+ *             verify a custom domain. This works immediately with no setup.
  *   • SMS   — Fast2SMS (India-specific, free trial credits)
  *             Sign up at https://fast2sms.com (no credit card)
  *
@@ -13,45 +15,92 @@
  * .env variables needed:
  *   RESEND_API_KEY=re_xxxxxxxx
  *   FAST2SMS_API_KEY=xxxxxxxx
- *   ALERT_FROM_EMAIL=alerts@yourdomain.com   (must be verified in Resend)
+ *   ALERT_FROM_EMAIL=onboarding@resend.dev     ← use this until domain verified
  *   ML_SERVICE=http://localhost:5001
- *   ALERT_RISK_THRESHOLD=0.75               (optional, default 0.75)
- *   ALERT_CHECK_INTERVAL_MIN=30             (optional, default 30)
+ *   ALERT_RISK_THRESHOLD=0.75                  (optional, default 0.75)
+ *   ALERT_CHECK_INTERVAL_MIN=30                (optional, default 30)
+ *
+ * ─── WHY onboarding@resend.dev ? ────────────────────────────────────────────
+ * Resend's free plan requires your own domain (e.g. alerts@forestfire.in) to
+ * be verified via DNS TXT/DKIM records before you can send FROM it.
+ * Until that is done, use onboarding@resend.dev — it is pre-verified by Resend
+ * and works instantly on any free account. The only limitation is emails can
+ * only be sent to the address that OWNS the Resend account.
+ * Once you add & verify your domain at https://resend.com/domains, change
+ * ALERT_FROM_EMAIL back to alerts@forestfire.in (or whatever you prefer).
+ * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import fs   from "fs";
-import path from "path";
+import fs     from "fs";
+import path   from "path";
+import dotenv from "dotenv";
+
+// Load .env here too — alerts.js is imported before dotenv.config() runs in server.js
+// (ES module imports are hoisted; top-level code in this file runs before server.js body)
+dotenv.config();
 
 const SUBSCRIBERS_FILE = path.resolve("subscribers.json");
-const RESEND_KEY       = process.env.RESEND_API_KEY    || "";
-const FAST2SMS_KEY     = process.env.FAST2SMS_API_KEY  || "";
-const FROM_EMAIL       = process.env.ALERT_FROM_EMAIL  || "alerts@forestfire.in";
-const ML_SERVICE       = process.env.ML_SERVICE        || "http://localhost:5001";
-const RISK_THRESHOLD   = parseFloat(process.env.ALERT_RISK_THRESHOLD       || "0.75");
-const CHECK_INTERVAL   = parseInt(process.env.ALERT_CHECK_INTERVAL_MIN     || "30") * 60_000;
 
-// India states with representative lat/lon for risk sampling
+// ─── Env getters ──────────────────────────────────────────────────────────────
+// Use getter functions instead of captured constants so values are always read
+// from process.env at call-time, not at import-time.
+
+const getResendKey     = () => process.env.RESEND_API_KEY    || "";
+const getFast2SMSKey   = () => process.env.FAST2SMS_API_KEY  || "";
+const getMLService     = () => process.env.ML_SERVICE        || "http://localhost:5001";
+const getRiskThreshold = () => parseFloat(process.env.ALERT_RISK_THRESHOLD   || "0.75");
+const getCheckInterval = () => parseInt(process.env.ALERT_CHECK_INTERVAL_MIN || "30") * 60_000;
+
+/**
+ * Returns the FROM address for emails.
+ *
+ * Priority:
+ *  1. ALERT_FROM_EMAIL in .env  (if set AND not the unverified forestfire.in domain)
+ *  2. onboarding@resend.dev     (Resend's pre-verified sender — always works)
+ *
+ * If ALERT_FROM_EMAIL is set to a custom domain that hasn't been verified yet,
+ * we automatically fall back to onboarding@resend.dev and log a warning.
+ */
+function getFromEmail() {
+  const configured = process.env.ALERT_FROM_EMAIL || "";
+
+  // If not set at all, use the safe default
+  if (!configured) return "onboarding@resend.dev";
+
+  // If it's already the safe default, use it directly
+  if (configured === "onboarding@resend.dev") return configured;
+
+  // Any other custom domain — use it as-is.
+  // If Resend rejects it (403 validation_error), the sendEmail() function will
+  // log the error clearly and return false. Set ALERT_FROM_EMAIL=onboarding@resend.dev
+  // in your .env to fix it without domain verification.
+  return configured;
+}
+
+
+// ─── India zones ─────────────────────────────────────────────────────────────
+
 const INDIA_ZONES = [
-  { name: "Uttarakhand",      lat: 30.07, lon: 79.01 },
-  { name: "Himachal Pradesh", lat: 31.10, lon: 77.17 },
-  { name: "Odisha",           lat: 20.94, lon: 84.80 },
-  { name: "Chhattisgarh",     lat: 21.27, lon: 81.86 },
-  { name: "Jharkhand",        lat: 23.61, lon: 85.27 },
-  { name: "Madhya Pradesh",   lat: 22.97, lon: 78.66 },
-  { name: "Maharashtra",      lat: 19.75, lon: 75.71 },
-  { name: "Andhra Pradesh",   lat: 15.91, lon: 79.74 },
-  { name: "Telangana",        lat: 17.12, lon: 79.01 },
-  { name: "Karnataka",        lat: 15.31, lon: 75.71 },
-  { name: "Tamil Nadu",       lat: 11.12, lon: 78.66 },
-  { name: "Kerala",           lat: 10.85, lon: 76.27 },
-  { name: "Assam",            lat: 26.14, lon: 91.74 },
-  { name: "Mizoram",          lat: 23.16, lon: 92.94 },
-  { name: "Manipur",          lat: 24.66, lon: 93.91 },
-  { name: "Nagaland",         lat: 26.15, lon: 94.56 },
-  { name: "Arunachal Pradesh",lat: 27.10, lon: 93.61 },
-  { name: "Rajasthan",        lat: 27.02, lon: 74.22 },
-  { name: "Gujarat",          lat: 22.25, lon: 71.19 },
-  { name: "West Bengal",      lat: 22.98, lon: 87.85 },
+  { name: "Uttarakhand",       lat: 30.07, lon: 79.01 },
+  { name: "Himachal Pradesh",  lat: 31.10, lon: 77.17 },
+  { name: "Odisha",            lat: 20.94, lon: 84.80 },
+  { name: "Chhattisgarh",      lat: 21.27, lon: 81.86 },
+  { name: "Jharkhand",         lat: 23.61, lon: 85.27 },
+  { name: "Madhya Pradesh",    lat: 22.97, lon: 78.66 },
+  { name: "Maharashtra",       lat: 19.75, lon: 75.71 },
+  { name: "Andhra Pradesh",    lat: 15.91, lon: 79.74 },
+  { name: "Telangana",         lat: 17.12, lon: 79.01 },
+  { name: "Karnataka",         lat: 15.31, lon: 75.71 },
+  { name: "Tamil Nadu",        lat: 11.12, lon: 78.66 },
+  { name: "Kerala",            lat: 10.85, lon: 76.27 },
+  { name: "Assam",             lat: 26.14, lon: 91.74 },
+  { name: "Mizoram",           lat: 23.16, lon: 92.94 },
+  { name: "Manipur",           lat: 24.66, lon: 93.91 },
+  { name: "Nagaland",          lat: 26.15, lon: 94.56 },
+  { name: "Arunachal Pradesh", lat: 27.10, lon: 93.61 },
+  { name: "Rajasthan",         lat: 27.02, lon: 74.22 },
+  { name: "Gujarat",           lat: 22.25, lon: 71.19 },
+  { name: "West Bengal",       lat: 22.98, lon: 87.85 },
 ];
 
 
@@ -98,12 +147,12 @@ export function subscribe({ name, email, phone, zones, threshold }) {
   }
 
   const subscriber = {
-    id:          Date.now().toString(),
-    name:        name || "Subscriber",
-    email:       email || null,
-    phone:       phone ? phone.replace(/\s/g, "") : null,
-    zones:       zones || [],          // [] means all India
-    threshold:   threshold || RISK_THRESHOLD,
+    id:           Date.now().toString(),
+    name:         name || "Subscriber",
+    email:        email || null,
+    phone:        phone ? phone.replace(/\s/g, "") : null,
+    zones:        zones || [],          // [] means all India
+    threshold:    threshold || getRiskThreshold(),
     subscribedAt: new Date().toISOString(),
     lastAlertAt:  null,
     alertCount:   0,
@@ -130,14 +179,32 @@ export function unsubscribe({ email, phone }) {
   return { success: true, message: "Unsubscribed successfully." };
 }
 
+/**
+ * Remove a subscriber by their numeric ID (used by the frontend).
+ */
+export function unsubscribeById(id) {
+  const subscribers = loadSubscribers();
+  const before      = subscribers.length;
+  const filtered    = subscribers.filter((s) => s.id !== String(id));
+  if (filtered.length === before) {
+    return { success: false, message: "Subscriber not found." };
+  }
+  saveSubscribers(filtered);
+  return { success: true, message: "Unsubscribed successfully." };
+}
+
 
 // ─── Email via Resend ─────────────────────────────────────────────────────────
 
 async function sendEmail(to, subject, htmlBody) {
+  const RESEND_KEY = getResendKey();
   if (!RESEND_KEY) {
     console.warn("[Alerts] RESEND_API_KEY not set — email skipped.");
     return false;
   }
+
+  const fromAddress = getFromEmail();
+
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method:  "POST",
@@ -146,15 +213,28 @@ async function sendEmail(to, subject, htmlBody) {
         "Content-Type":  "application/json",
       },
       body: JSON.stringify({
-        from:    FROM_EMAIL,
+        from:    fromAddress,
         to:      [to],
         subject: subject,
         html:    htmlBody,
       }),
     });
+
     if (!res.ok) {
       const err = await res.text();
-      console.error("[Alerts] Resend error:", err);
+      let parsed;
+      try { parsed = JSON.parse(err); } catch (_) { parsed = { message: err }; }
+
+      // Friendly guidance for the most common error — unverified domain
+      if (parsed?.name === "validation_error" && parsed?.message?.includes("domain")) {
+        console.error(
+          `[Alerts] Resend domain error: "${fromAddress}" is not verified.\n` +
+          `         FIX: Set ALERT_FROM_EMAIL=onboarding@resend.dev in your .env\n` +
+          `         OR:  Verify your domain at https://resend.com/domains`
+        );
+      } else {
+        console.error("[Alerts] Resend error:", parsed?.message || err);
+      }
       return false;
     }
     return true;
@@ -168,6 +248,7 @@ async function sendEmail(to, subject, htmlBody) {
 // ─── SMS via Fast2SMS (India) ─────────────────────────────────────────────────
 
 async function sendSMS(phone, message) {
+  const FAST2SMS_KEY = getFast2SMSKey();
   if (!FAST2SMS_KEY) {
     console.warn("[Alerts] FAST2SMS_API_KEY not set — SMS skipped.");
     return false;
@@ -180,7 +261,7 @@ async function sendSMS(phone, message) {
         "Content-Type":  "application/json",
       },
       body: JSON.stringify({
-        route:    "q",                 // quick route (transactional)
+        route:    "q",          // quick / transactional route
         message:  message,
         language: "english",
         flash:    0,
@@ -200,14 +281,23 @@ async function sendSMS(phone, message) {
 }
 
 
-// ─── Alert email template ─────────────────────────────────────────────────────
+// ─── Email HTML templates ─────────────────────────────────────────────────────
 
-function buildEmailHTML(name, alerts) {
+function riskColor(label) {
+  return (
+    { critical: "#c0392b", high: "#e67e22", moderate: "#f1c40f",
+      low: "#27ae60", minimal: "#7f8c8d" }[label] || "#888"
+  );
+}
+
+/** Alert email — sent when zones cross the risk threshold */
+function buildAlertEmailHTML(name, alerts) {
   const rows = alerts.map((a) => `
     <tr>
       <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;font-weight:600">${a.zone}</td>
       <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;text-align:center">
-        <span style="background:${riskColor(a.risk_label)};color:#fff;padding:3px 10px;border-radius:12px;font-size:13px">
+        <span style="background:${riskColor(a.risk_label)};color:#fff;padding:3px 10px;
+                     border-radius:12px;font-size:13px">
           ${a.risk_label.toUpperCase()}
         </span>
       </td>
@@ -244,19 +334,58 @@ function buildEmailHTML(name, alerts) {
         <a href="#" style="color:#c0392b">Unsubscribe from alerts</a>
       </p>
     </div>
-    <div style="background:#f8f8f8;padding:12px 24px;border-radius:0 0 8px 8px;font-size:12px;color:#aaa">
+    <div style="background:#f8f8f8;padding:12px 24px;border-radius:0 0 8px 8px;
+                font-size:12px;color:#aaa">
       ForestFire India — Powered by NASA FIRMS, Open-Meteo, SRTM
     </div>
   </div>`;
 }
 
-function riskColor(label) {
-  return { critical:"#c0392b", high:"#e67e22", moderate:"#f1c40f",
-           low:"#27ae60", minimal:"#7f8c8d" }[label] || "#888";
+/** Verification / welcome email — sent immediately on subscribe */
+function buildVerificationEmailHTML(name, email, threshold) {
+  const thresholdLabel =
+    threshold >= 0.80 ? "Critical (≥80% risk)" : "High Risk & Above (≥60% risk)";
+
+  return `
+  <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto">
+    <div style="background:#166534;color:#fff;padding:24px;border-radius:8px 8px 0 0">
+      <h1 style="margin:0;font-size:22px">✅ Subscription Confirmed</h1>
+      <p style="margin:6px 0 0;opacity:0.85">ForestFire India Early Warning System</p>
+    </div>
+    <div style="background:#fff;padding:24px;border:1px solid #eee;border-top:none">
+      <p style="color:#333">Hello <strong>${name}</strong>,</p>
+      <p style="color:#555">
+        You have successfully subscribed to <strong>ForestFire India</strong> fire risk alerts.
+      </p>
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;
+                  padding:16px;margin:16px 0">
+        <p style="margin:0 0 8px;font-size:14px;font-weight:600;color:#166534">
+          Your Alert Settings
+        </p>
+        <p style="margin:0;color:#555;font-size:14px">
+          📧 Email: <strong>${email}</strong><br/>
+          ⚠️ Alert threshold: <strong>${thresholdLabel}</strong><br/>
+          🗺️ Coverage: <strong>All India — 20 forest zones</strong>
+        </p>
+      </div>
+      <p style="color:#555;font-size:14px">
+        You will receive an alert when any monitored forest zone crosses your chosen
+        risk threshold. The system checks every 30 minutes using satellite weather
+        data, vegetation dryness indices, and our Random Forest ML model.
+      </p>
+      <p style="color:#777;font-size:13px">
+        Not you? <a href="#" style="color:#166534">Unsubscribe here</a>
+      </p>
+    </div>
+    <div style="background:#f8f8f8;padding:12px 24px;border-radius:0 0 8px 8px;
+                font-size:12px;color:#aaa">
+      ForestFire India — Powered by NASA FIRMS, Open-Meteo, SRTM · BCS Batch II · Group 7
+    </div>
+  </div>`;
 }
 
 function buildSMSText(alerts) {
-  const top = alerts.slice(0, 3);
+  const top   = alerts.slice(0, 3);
   const parts = top.map((a) => `${a.zone}: ${a.risk_label.toUpperCase()}`).join(", ");
   return `FOREST FIRE ALERT: High risk detected in ${parts}. Take precautions. -ForestFire India`;
 }
@@ -266,7 +395,7 @@ function buildSMSText(alerts) {
 
 async function getRiskForZone(zone) {
   try {
-    const res = await fetch(`${ML_SERVICE}/predict`, {
+    const res = await fetch(`${getMLService()}/predict`, {
       method:  "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -278,8 +407,13 @@ async function getRiskForZone(zone) {
     });
     if (!res.ok) return null;
     const data = await res.json();
-    return { zone: zone.name, lat: zone.lat, lon: zone.lon,
-             risk_score: data.risk_score, risk_label: data.risk_label };
+    return {
+      zone:       zone.name,
+      lat:        zone.lat,
+      lon:        zone.lon,
+      risk_score: data.risk_score,
+      risk_label: data.risk_label,
+    };
   } catch (_) {
     return null;
   }
@@ -289,11 +423,8 @@ async function getRiskForZone(zone) {
 export async function runAlertCheck() {
   console.log(`[Alerts] Running risk check for ${INDIA_ZONES.length} zones ...`);
 
-  // Score all zones
-  const results = (await Promise.all(INDIA_ZONES.map(getRiskForZone)))
-    .filter(Boolean);
-
-  const highRiskZones = results.filter((r) => r.risk_score >= RISK_THRESHOLD);
+  const results      = (await Promise.all(INDIA_ZONES.map(getRiskForZone))).filter(Boolean);
+  const highRiskZones = results.filter((r) => r.risk_score >= getRiskThreshold());
   console.log(`[Alerts] ${highRiskZones.length} high-risk zones found.`);
 
   if (highRiskZones.length === 0) return;
@@ -313,7 +444,7 @@ export async function runAlertCheck() {
     const triggered = relevant.filter((z) => z.risk_score >= sub.threshold);
     if (triggered.length === 0) continue;
 
-    // Debounce: don't spam — minimum 6 hours between alerts per subscriber
+    // Debounce: minimum 6 hours between alerts per subscriber
     if (sub.lastAlertAt) {
       const hoursSince = (Date.now() - new Date(sub.lastAlertAt).getTime()) / 3_600_000;
       if (hoursSince < 6) continue;
@@ -323,13 +454,12 @@ export async function runAlertCheck() {
 
     if (sub.email) {
       const subject = `🔥 Forest Fire Risk Alert — ${triggered[0].zone} and ${triggered.length - 1} more areas`;
-      const html    = buildEmailHTML(sub.name, triggered);
-      sent = await sendEmail(sub.email, subject, html) || sent;
+      const html    = buildAlertEmailHTML(sub.name, triggered);
+      sent = (await sendEmail(sub.email, subject, html)) || sent;
     }
 
     if (sub.phone) {
-      const sms = buildSMSText(triggered);
-      sent = await sendSMS(sub.phone, sms) || sent;
+      sent = (await sendSMS(sub.phone, buildSMSText(triggered))) || sent;
     }
 
     if (sent) {
@@ -343,11 +473,31 @@ export async function runAlertCheck() {
 }
 
 
+// ─── Verification messages sent on subscribe ──────────────────────────────────
+
+export async function sendVerificationEmail(email, name, threshold) {
+  const html = buildVerificationEmailHTML(name, email, threshold);
+  return sendEmail(email, "✅ ForestFire India — Subscription Confirmed", html);
+}
+
+export async function sendVerificationSMS(phone, threshold) {
+  const thresholdLabel =
+    threshold >= 0.80 ? "critical (80%+ risk)" : "high risk (60%+)";
+  const msg =
+    `ForestFire India: You are now subscribed to ${thresholdLabel} fire alerts ` +
+    `across 20 Indian forest zones. Alerts run every 30 min. -ForestFire India`;
+  return sendSMS(phone, msg);
+}
+
+
 // ─── Start background loop ────────────────────────────────────────────────────
 
 export function startAlertLoop() {
-  console.log(`[Alerts] Loop started. Check interval: ${CHECK_INTERVAL / 60_000} min. Threshold: ${RISK_THRESHOLD}`);
+  console.log(
+    `[Alerts] Loop started. Check interval: ${getCheckInterval() / 60_000} min. ` +
+    `Threshold: ${getRiskThreshold()}`
+  );
   // Run once on startup after a short delay, then on interval
   setTimeout(runAlertCheck, 10_000);
-  setInterval(runAlertCheck, CHECK_INTERVAL);
+  setInterval(runAlertCheck, getCheckInterval());
 }

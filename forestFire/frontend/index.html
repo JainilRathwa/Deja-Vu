@@ -1,13 +1,1210 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>FireWatch India — Forest Risk Intelligence</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#070b0f;--bg2:#0c1117;--bg3:#111820;--bg4:#18212c;--bg5:#1e2a38;
+  --border:#1a2d40;--border2:#243650;
+  --text:#dce8f0;--text2:#7fa0b8;--text3:#3e5870;
+  --accent:#f97316;--accent2:#ef4444;--accent3:#22d3ee;
+  --green:#22c55e;--yellow:#eab308;--orange:#f97316;--red:#ef4444;--crit:#ff2d55;
+  --indigo:#6366f1;--violet:#8b5cf6;
+  --font-mono:'JetBrains Mono',monospace;
+  --font-sans:'IBM Plex Sans',system-ui,sans-serif;
+  --r:5px;--r2:9px;--r3:13px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px;display:flex;flex-direction:column}
+
+/* ── HEADER ── */
+#header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 18px;height:50px;min-height:50px;
+  background:var(--bg2);border-bottom:1px solid var(--border);
+  flex-shrink:0;
+}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-mark{width:28px;height:28px;background:linear-gradient(145deg,#c0392b,#e74c3c);border-radius:7px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 0 12px rgba(239,68,68,.3)}
+.logo-flame{width:11px;height:15px;background:#ffd60a;clip-path:polygon(50% 0%,75% 30%,62% 28%,88% 65%,58% 52%,68% 100%,32% 100%,42% 52%,12% 65%,38% 28%,25% 30%)}
+.logo-text{font-family:var(--font-mono);font-size:13px;font-weight:700;color:var(--text);letter-spacing:0.08em}
+.logo-sub{font-size:9.5px;color:var(--text3);letter-spacing:0.05em;margin-top:1px}
+.header-center{display:flex;align-items:center;gap:14px}
+.live-badge{display:flex;align-items:center;gap:6px;font-size:10.5px;font-family:var(--font-mono);color:#22c55e;background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.2);padding:3px 10px;border-radius:20px}
+.live-dot{width:5px;height:5px;border-radius:50%;background:#22c55e;animation:pulse-green 1.5s infinite}
+@keyframes pulse-green{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
+.sys-time{font-family:var(--font-mono);font-size:11.5px;color:var(--text2)}
+.header-right{display:flex;align-items:center;gap:8px}
+.api-key-wrap{display:flex;align-items:center;gap:7px}
+.api-key-wrap label{font-size:10.5px;color:var(--text3);white-space:nowrap}
+.api-input{background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:var(--r);padding:5px 9px;font-size:11px;font-family:var(--font-mono);width:200px;outline:none;transition:.15s}
+.api-input:focus{border-color:var(--accent3)}
+.btn{padding:5px 11px;border-radius:var(--r);border:1px solid var(--border2);background:var(--bg3);color:var(--text2);font-size:11px;font-family:var(--font-mono);cursor:pointer;transition:.15s}
+.btn:hover{background:var(--bg4);color:var(--text)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{background:#e06510}
+.btn.danger{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.3);color:#ef4444}
+.btn.danger:hover{background:rgba(239,68,68,.2)}
+.btn.success{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.3);color:#22c55e}
+
+/* ── METRICS STRIP ── */
+#metrics-strip{display:flex;gap:1px;background:var(--border);border-bottom:1px solid var(--border);flex-shrink:0}
+.metric-cell{flex:1;background:var(--bg2);padding:9px 15px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.metric-label{font-size:9.5px;color:var(--text3);letter-spacing:0.08em;text-transform:uppercase;font-family:var(--font-mono)}
+.metric-val{font-size:19px;font-weight:700;font-family:var(--font-mono);color:var(--text);line-height:1.1}
+.metric-val.danger{color:var(--crit)}.metric-val.warn{color:var(--orange)}.metric-val.info{color:var(--accent3)}.metric-val.ok{color:var(--green)}
+.metric-trend{font-size:9.5px;color:var(--text3)}
+
+/* ── MAIN LAYOUT ── */
+#main{display:flex;flex:1;overflow:hidden;min-height:0}
+
+/* ── SIDEBAR LEFT ── */
+#sidebar-left{width:255px;min-width:255px;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.panel-head{padding:9px 13px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.panel-title{font-size:10.5px;font-family:var(--font-mono);color:var(--text2);letter-spacing:0.07em;text-transform:uppercase}
+.badge{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:17px;padding:0 5px;border-radius:8px;font-size:9.5px;font-weight:700;font-family:var(--font-mono)}
+.badge.danger{background:rgba(255,45,85,.12);color:var(--crit);border:1px solid rgba(255,45,85,.25)}
+.badge.warn{background:rgba(249,115,22,.12);color:#f97316;border:1px solid rgba(249,115,22,.25)}
+.badge.ok{background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.25)}
+.badge.info{background:rgba(34,211,238,.12);color:#22d3ee;border:1px solid rgba(34,211,238,.25)}
+.filter-tabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0}
+.ftab{flex:1;padding:5px 4px;font-size:9.5px;font-family:var(--font-mono);color:var(--text3);text-align:center;cursor:pointer;border:none;background:none;transition:.15s;border-bottom:2px solid transparent}
+.ftab:hover{color:var(--text2)}
+.ftab.active{color:var(--accent);border-bottom-color:var(--accent)}
+#zone-list{flex:1;overflow-y:auto;padding:3px 0}
+#zone-list::-webkit-scrollbar{width:3px}
+#zone-list::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.zone-row{padding:7px 13px;border-bottom:1px solid var(--border);cursor:pointer;display:flex;align-items:center;gap:9px;transition:.12s;border-left:3px solid transparent}
+.zone-row:hover{background:var(--bg3)}
+.zone-row.selected{background:rgba(34,211,238,.04);border-left-color:var(--accent3)}
+.zone-row.crit{border-left-color:var(--crit)}.zone-row.high{border-left-color:var(--orange)}.zone-row.elev{border-left-color:var(--yellow)}.zone-row.norm{border-left-color:var(--green)}
+.zr-info{flex:1;min-width:0}
+.zr-name{font-size:11.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px}
+.zr-bar-wrap{height:2.5px;background:var(--bg4);border-radius:2px;overflow:hidden}
+.zr-bar{height:100%;border-radius:2px;transition:width .5s ease}
+.zr-right{text-align:right;flex-shrink:0}
+.zr-pct{font-family:var(--font-mono);font-size:11.5px;font-weight:700}
+.zr-pct.crit{color:var(--crit)}.zr-pct.high{color:var(--orange)}.zr-pct.elev{color:var(--yellow)}.zr-pct.norm{color:var(--green)}
+.zr-status{font-size:8.5px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em}
+.cd-panel{border-top:1px solid var(--border);padding:11px 13px;flex-shrink:0}
+.cd-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
+.cd-label{font-size:9.5px;font-family:var(--font-mono);color:var(--text3);text-transform:uppercase;letter-spacing:.06em}
+.cd-time{font-size:17px;font-family:var(--font-mono);font-weight:700;color:var(--accent3)}
+.cd-bar-wrap{height:2.5px;background:var(--bg4);border-radius:2px;overflow:hidden}
+.cd-bar{height:100%;background:var(--accent3);border-radius:2px;transition:width 1s linear}
+.cd-sub{font-size:9.5px;color:var(--text3);margin-top:4px;font-family:var(--font-mono)}
+
+/* ── MAP CENTER ── */
+#map-panel{flex:1;position:relative;overflow:hidden;display:flex;flex-direction:column}
+#map{flex:1}
+.map-overlay-controls{position:absolute;top:12px;right:12px;z-index:500;background:rgba(7,11,15,.9);border:1px solid var(--border2);border-radius:var(--r2);padding:10px 11px;backdrop-filter:blur(8px);min-width:155px}
+.oc-title{font-size:9.5px;font-family:var(--font-mono);color:var(--text3);letter-spacing:.07em;text-transform:uppercase;margin-bottom:7px}
+.layer-btn{display:flex;align-items:center;gap:7px;width:100%;padding:4px 7px;border-radius:var(--r);border:1px solid transparent;background:transparent;color:var(--text2);font-size:10.5px;font-family:var(--font-mono);cursor:pointer;transition:.12s;margin-bottom:3px;text-align:left}
+.layer-btn:hover{background:var(--bg4);color:var(--text)}
+.layer-btn.active{background:rgba(34,211,238,.09);border-color:rgba(34,211,238,.22);color:var(--accent3)}
+.layer-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.map-legend{position:absolute;bottom:24px;left:12px;z-index:500;background:rgba(7,11,15,.9);border:1px solid var(--border2);border-radius:var(--r2);padding:9px 11px;backdrop-filter:blur(8px)}
+.leg-title{font-size:9.5px;font-family:var(--font-mono);color:var(--text3);letter-spacing:.07em;text-transform:uppercase;margin-bottom:6px}
+.leg-item{display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--text2);margin-bottom:3px}
+.leg-swatch{width:9px;height:9px;border-radius:50%}
+.backend-status{position:absolute;bottom:24px;right:12px;z-index:500;font-family:var(--font-mono);font-size:9.5px;display:flex;align-items:center;gap:5px;background:rgba(7,11,15,.85);border:1px solid var(--border);padding:4px 9px;border-radius:20px;color:var(--text3)}
+.bs-dot{width:5px;height:5px;border-radius:50%;background:var(--text3)}
+.bs-dot.on{background:var(--green)}.bs-dot.off{background:var(--red)}
+
+/* ── SIDEBAR RIGHT ── */
+#sidebar-right{width:295px;min-width:295px;background:var(--bg2);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.rtab-bar{display:flex;border-bottom:1px solid var(--border);flex-shrink:0}
+.rtab{flex:1;padding:9px 4px;font-size:10px;font-family:var(--font-mono);color:var(--text3);text-align:center;cursor:pointer;border:none;background:none;transition:.12s;border-bottom:2px solid transparent;letter-spacing:.04em;text-transform:uppercase}
+.rtab:hover{color:var(--text2);background:rgba(255,255,255,.02)}
+.rtab.active{color:var(--accent3);border-bottom-color:var(--accent3);background:rgba(34,211,238,.03)}
+.rtab.sub-tab.active{color:var(--green);border-bottom-color:var(--green);background:rgba(34,197,94,.03)}
+.rtab-pane{display:none;flex:1;flex-direction:column;overflow:hidden;min-height:0}
+.rtab-pane.active{display:flex}
+
+/* ── ALERTS PANE ── */
+.alerts-list{flex:1;overflow-y:auto;padding:3px 0}
+.alerts-list::-webkit-scrollbar{width:3px}
+.alerts-list::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.alert-row{padding:9px 13px;border-bottom:1px solid var(--border);transition:.12s}
+.alert-row:hover{background:var(--bg3)}
+.alert-row.crit{border-left:3px solid var(--crit)}
+.alert-row.high{border-left:3px solid var(--orange)}
+.ar-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.ar-zone{font-size:9.5px;font-family:var(--font-mono);padding:2px 5px;border-radius:3px;font-weight:700}
+.ar-zone.crit{background:rgba(255,45,85,.12);color:var(--crit)}
+.ar-zone.high{background:rgba(249,115,22,.12);color:var(--orange)}
+.ar-time{font-size:9.5px;color:var(--text3);font-family:var(--font-mono)}
+.ar-msg{font-size:11px;color:var(--text2);line-height:1.5;margin-bottom:4px}
+.ar-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px}
+.ar-stat{background:var(--bg3);border-radius:3px;padding:4px 5px;text-align:center}
+.ar-stat-label{font-size:8.5px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em}
+.ar-stat-val{font-size:10.5px;font-family:var(--font-mono);font-weight:600;color:var(--text);margin-top:1px}
+.no-alerts{padding:20px 13px;text-align:center;color:var(--text3);font-size:11.5px}
+
+/* ── PREDICT PANE ── */
+.predict-pane-inner{flex:1;overflow-y:auto;padding:12px}
+.predict-pane-inner::-webkit-scrollbar{width:3px}
+.predict-pane-inner::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.p-section{margin-bottom:14px}
+.p-section-label{font-size:9.5px;font-family:var(--font-mono);color:var(--text3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;display:flex;align-items:center;gap:5px}
+.p-input{width:100%;background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:var(--r);padding:7px 10px;font-size:12px;font-family:var(--font-mono);outline:none;transition:.15s}
+.p-input:focus{border-color:var(--accent3)}
+.p-input-row{display:flex;gap:5px}
+.p-input-row .p-input{flex:1}
+.p-btn{padding:6px 12px;border-radius:var(--r);border:1px solid var(--border2);background:var(--bg3);color:var(--text2);font-size:11px;font-family:var(--font-mono);cursor:pointer;transition:.15s;white-space:nowrap}
+.p-btn:hover{background:var(--bg4);color:var(--text)}
+.p-btn.run{width:100%;padding:8px;background:linear-gradient(135deg,var(--orange),#e06510);border:none;color:#fff;font-weight:700;border-radius:var(--r);cursor:pointer;font-family:var(--font-mono);font-size:12px;transition:.15s;letter-spacing:.03em}
+.p-btn.run:hover{background:linear-gradient(135deg,#e06510,#c0450a);transform:translateY(-1px)}
+.p-btn.run:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.weather-chips{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px}
+.w-chip{background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:7px 9px;text-align:center}
+.w-chip-icon{font-size:14px;margin-bottom:2px}
+.w-chip-val{font-size:14px;font-weight:700;font-family:var(--font-mono);color:var(--accent3)}
+.w-chip-label{font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em}
+.slider-label{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+.slider-label span{font-size:11.5px;color:var(--text2)}
+.slider-label .vdi-val{background:var(--bg4);color:var(--accent3);font-size:10px;font-weight:600;font-family:var(--font-mono);padding:1px 8px;border-radius:10px;border:1px solid var(--border2)}
+input[type=range]{-webkit-appearance:none;width:100%;height:4px;border-radius:2px;background:var(--bg4);outline:none;border:1px solid var(--border2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--orange);cursor:pointer;border:2px solid var(--bg2)}
+.risk-result{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--r2);padding:12px;text-align:center;margin-top:10px}
+.risk-result.hidden{display:none}
+.risk-result.show-result{display:block}
+.gauge-wrap{position:relative;width:100px;height:55px;margin:0 auto 4px}
+.gauge-svg{width:100px;height:55px}
+.risk-label-big{font-family:var(--font-mono);font-size:15px;font-weight:700;margin:3px 0 2px}
+.prob-text{font-size:10.5px;color:var(--text3)}
+.prob-number{font-size:12px;font-weight:700;font-family:var(--font-mono)}
+.prob-bars{display:flex;gap:4px;margin-top:8px}
+.prob-bar-item{flex:1;text-align:center}
+.prob-bar-item .bf{height:4px;border-radius:2px;margin-bottom:2px}
+.prob-bar-item span{font-size:9px;color:var(--text3);font-family:var(--font-mono)}
+.action-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:9px;margin-top:8px}
+.action-item{display:flex;gap:6px;align-items:flex-start;padding:4px 0;border-bottom:1px solid var(--border);font-size:10.5px;color:var(--text2);line-height:1.4}
+.action-item:last-child{border-bottom:none;padding-bottom:0}
+.action-icon{font-size:11px;flex-shrink:0;margin-top:1px}
+
+/* ── SUBSCRIBE PANE ── */
+.sub-pane-inner{flex:1;overflow-y:auto;padding:14px 13px}
+.sub-pane-inner::-webkit-scrollbar{width:3px}
+.sub-pane-inner::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.sub-hero{background:linear-gradient(135deg,rgba(34,197,94,.08),rgba(34,211,238,.05));border:1px solid rgba(34,197,94,.18);border-radius:var(--r2);padding:12px;margin-bottom:14px;text-align:center}
+.sub-hero-icon{font-size:26px;margin-bottom:5px}
+.sub-hero-title{font-family:var(--font-mono);font-size:13px;font-weight:700;color:var(--green);margin-bottom:3px}
+.sub-hero-desc{font-size:10.5px;color:var(--text3);line-height:1.5}
+.sub-field{margin-bottom:11px}
+.sub-label{font-size:9.5px;font-family:var(--font-mono);color:var(--text3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px;display:flex;align-items:center;justify-content:space-between}
+.sub-label .optional{font-size:8.5px;color:var(--text3);opacity:.6;font-style:italic}
+.sub-input{width:100%;background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:var(--r);padding:8px 10px;font-size:12px;font-family:var(--font-mono);outline:none;transition:.15s}
+.sub-input:focus{border-color:var(--green);box-shadow:0 0 0 2px rgba(34,197,94,.08)}
+.sub-input::placeholder{color:var(--text3)}
+.sub-input.phone-input{padding-left:38px}
+.phone-wrap{position:relative}
+.phone-prefix{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-family:var(--font-mono);font-size:12px;color:var(--text3)}
+.threshold-options{display:flex;flex-direction:column;gap:6px}
+.threshold-opt{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--r);cursor:pointer;transition:.15s}
+.threshold-opt:hover{border-color:var(--border2);background:var(--bg4)}
+.threshold-opt.selected{border-color:var(--green);background:rgba(34,197,94,.06)}
+.threshold-opt input[type=radio]{accent-color:var(--green);width:13px;height:13px}
+.threshold-opt-info{flex:1}
+.threshold-opt-title{font-size:11.5px;font-weight:500;color:var(--text)}
+.threshold-opt-desc{font-size:10px;color:var(--text3);margin-top:1px}
+.threshold-opt-badge{font-family:var(--font-mono);font-size:9px;font-weight:700;padding:2px 6px;border-radius:3px}
+.sub-btn{width:100%;padding:10px;background:linear-gradient(135deg,var(--green),#16a34a);border:none;color:#fff;font-size:13px;font-weight:700;border-radius:var(--r);cursor:pointer;font-family:var(--font-mono);letter-spacing:.04em;transition:.15s;margin-top:4px}
+.sub-btn:hover{background:linear-gradient(135deg,#16a34a,#15803d);transform:translateY(-1px);box-shadow:0 4px 14px rgba(34,197,94,.25)}
+.sub-btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+.sub-status{padding:11px 12px;border-radius:var(--r2);margin-top:12px;font-size:11px;line-height:1.5;display:none}
+.sub-status.show{display:block}
+.sub-status.success{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);color:var(--green)}
+.sub-status.warn{background:rgba(234,179,8,.07);border:1px solid rgba(234,179,8,.25);color:#eab308}
+.sub-status.error{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);color:#ef4444}
+.sub-divider{height:1px;background:var(--border);margin:14px 0}
+.sub-list-header{font-size:10px;font-family:var(--font-mono);color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:7px}
+.sub-chip{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);margin-bottom:4px}
+.sub-chip-info{display:flex;flex-direction:column;gap:2px}
+.sub-chip-contact{font-size:11.5px;font-family:var(--font-mono);color:var(--text)}
+.sub-chip-meta{font-size:9px;color:var(--text3)}
+.unsub-btn{font-size:9.5px;font-family:var(--font-mono);color:var(--red);background:none;border:1px solid rgba(239,68,68,.2);border-radius:3px;padding:2px 7px;cursor:pointer;transition:.12s}
+.unsub-btn:hover{background:rgba(239,68,68,.1)}
+.sub-note{font-size:10px;color:var(--text3);margin-top:10px;line-height:1.5;padding:8px 10px;border:1px dashed var(--border2);border-radius:var(--r);font-style:italic}
+
+/* ── WEATHER PANEL (bottom of right sidebar) ── */
+.weather-panel{border-top:1px solid var(--border);flex-shrink:0}
+.zone-weather-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border)}
+.wg-cell{background:var(--bg2);padding:8px 11px}
+.wg-label{font-size:8.5px;font-family:var(--font-mono);color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+.wg-val{font-size:15px;font-family:var(--font-mono);font-weight:700;color:var(--text)}
+.wg-sub{font-size:9px;color:var(--text3);margin-top:1px}
+.si-dot{width:5px;height:5px;border-radius:50%;background:var(--green);display:inline-block}
+
+/* ── LEAFLET OVERRIDES ── */
+.leaflet-popup-content-wrapper{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--r2);box-shadow:0 8px 32px rgba(0,0,0,.7);padding:0;overflow:hidden}
+.leaflet-popup-content{margin:0;padding:0}
+.leaflet-popup-tip{background:var(--bg3)}
+.leaflet-container{background:#060a0e}
+.leaflet-tile-pane{filter:brightness(.8) saturate(.65)}
+
+/* ── TOAST ── */
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--bg3);color:var(--text);border:1px solid var(--border2);border-radius:var(--r2);padding:10px 18px;font-size:12px;font-family:var(--font-mono);z-index:9999;opacity:0;pointer-events:none;transition:all .25s;max-width:380px;text-align:center;white-space:nowrap;box-shadow:0 4px 24px rgba(0,0,0,.5)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.success{border-color:rgba(34,197,94,.4);color:var(--green)}
+.toast.error{border-color:rgba(239,68,68,.4);color:#ef4444}
+.toast.warn{border-color:rgba(249,115,22,.4);color:var(--orange)}
+
+@keyframes marker-pulse{0%,100%{box-shadow:0 0 16px #ff2d55}50%{box-shadow:0 0 30px #ff2d55,0 0 5px #ff2d55}}
+
+/* ── RESPONSIVE ── */
+@media(max-width:1150px){#sidebar-right{width:260px;min-width:260px}}
+@media(max-width:950px){#sidebar-left{display:none}}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div id="header">
+  <div class="logo">
+    <div class="logo-mark"><div class="logo-flame"></div></div>
+    <div>
+      <div class="logo-text">FIREWATCH INDIA</div>
+      <div class="logo-sub">Forest Fire Risk Intelligence Platform</div>
+    </div>
+  </div>
+  <div class="header-center">
+    <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+    <div class="sys-time" id="sys-time">--:--:--</div>
+  </div>
+  <div class="header-right">
+    <div class="api-key-wrap">
+      <label>OWM Key</label>
+      <input type="password" class="api-input" id="owm-key" placeholder="OpenWeather API key…" autocomplete="off"/>
+    </div>
+    <button class="btn primary" onclick="applySettings()">Connect</button>
+    <button class="btn" onclick="refreshAll()">↻ Sync</button>
+  </div>
+</div>
+
+<!-- METRICS -->
+<div id="metrics-strip">
+  <div class="metric-cell"><div class="metric-label">Zones</div><div class="metric-val info" id="m-total">20</div><div class="metric-trend">Active monitoring</div></div>
+  <div class="metric-cell"><div class="metric-label">Critical</div><div class="metric-val danger" id="m-crit">—</div><div class="metric-trend">≥ 80% risk</div></div>
+  <div class="metric-cell"><div class="metric-label">High Risk</div><div class="metric-val warn" id="m-high">—</div><div class="metric-trend">60–79% risk</div></div>
+  <div class="metric-cell"><div class="metric-label">Avg Risk</div><div class="metric-val" id="m-avg">—</div><div class="metric-trend">All zones</div></div>
+  <div class="metric-cell"><div class="metric-label">Avg Temp</div><div class="metric-val warn" id="m-temp">—</div><div class="metric-trend">Sensor data</div></div>
+  <div class="metric-cell"><div class="metric-label">Subscribers</div><div class="metric-val ok" id="m-subs">0</div><div class="metric-trend">Alert recipients</div></div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+
+  <!-- LEFT: ZONE LIST -->
+  <div id="sidebar-left">
+    <div class="panel-head">
+      <span class="panel-title">Zone Monitor</span>
+      <span class="badge info" id="active-count">20</span>
+    </div>
+    <div class="filter-tabs">
+      <button class="ftab active" onclick="setZoneFilter('all',this)">All</button>
+      <button class="ftab" onclick="setZoneFilter('crit',this)" style="color:#ef4444">Crit</button>
+      <button class="ftab" onclick="setZoneFilter('high',this)" style="color:#f97316">High</button>
+      <button class="ftab" onclick="setZoneFilter('elev',this)" style="color:#eab308">Elev</button>
+      <button class="ftab" onclick="setZoneFilter('norm',this)" style="color:#22c55e">Norm</button>
+    </div>
+    <div id="zone-list"></div>
+    <div class="cd-panel">
+      <div class="cd-row">
+        <span class="cd-label">Next Sync</span>
+        <span class="cd-time" id="cd-display">30:00</span>
+      </div>
+      <div class="cd-bar-wrap"><div class="cd-bar" id="cd-bar" style="width:100%"></div></div>
+      <div class="cd-sub" id="backend-url">Backend: http://localhost:3001</div>
+    </div>
+  </div>
+
+  <!-- MAP -->
+  <div id="map-panel">
+    <div id="map"></div>
+
+    <!-- Layer Controls -->
+    <div class="map-overlay-controls">
+      <div class="oc-title">Weather Overlay</div>
+      <button class="layer-btn active" id="lb-none" onclick="setLayer('none',this)"><div class="layer-dot" style="background:#3e5870"></div>None</button>
+      <button class="layer-btn" id="lb-temp" onclick="setLayer('temp_new',this)"><div class="layer-dot" style="background:#ef4444"></div>Temperature</button>
+      <button class="layer-btn" id="lb-prec" onclick="setLayer('precipitation_new',this)"><div class="layer-dot" style="background:#3b82f6"></div>Precipitation</button>
+      <button class="layer-btn" id="lb-wind" onclick="setLayer('wind_new',this)"><div class="layer-dot" style="background:#8b5cf6"></div>Wind Speed</button>
+      <button class="layer-btn" id="lb-clouds" onclick="setLayer('clouds_new',this)"><div class="layer-dot" style="background:#94a3b8"></div>Cloud Cover</button>
+    </div>
+
+    <!-- Risk Legend -->
+    <div class="map-legend">
+      <div class="leg-title">Risk Level</div>
+      <div class="leg-item"><div class="leg-swatch" style="background:#ff2d55"></div>Critical (≥80%)</div>
+      <div class="leg-item"><div class="leg-swatch" style="background:#f97316"></div>High (60–79%)</div>
+      <div class="leg-item"><div class="leg-swatch" style="background:#eab308"></div>Elevated (40–59%)</div>
+      <div class="leg-item"><div class="leg-swatch" style="background:#22c55e"></div>Normal (&lt;40%)</div>
+    </div>
+
+    <!-- Backend Status -->
+    <div class="backend-status">
+      <div class="bs-dot" id="bs-dot"></div>
+      <span id="bs-text">Connecting…</span>
+    </div>
+  </div>
+
+  <!-- RIGHT SIDEBAR -->
+  <div id="sidebar-right">
+    <!-- Tab Bar -->
+    <div class="rtab-bar">
+      <button class="rtab active" onclick="switchRTab('alerts',this)">🔴 Alerts</button>
+      <button class="rtab" onclick="switchRTab('predict',this)">🔍 Predict</button>
+      <button class="rtab sub-tab" onclick="switchRTab('subscribe',this)">🔔 Subscribe</button>
+    </div>
+
+    <!-- ALERTS PANE -->
+    <div class="rtab-pane active" id="pane-alerts">
+      <div class="alerts-list" id="alerts-list">
+        <div class="no-alerts">Initializing sensors…</div>
+      </div>
+    </div>
+
+    <!-- PREDICT PANE -->
+    <div class="rtab-pane" id="pane-predict">
+      <div class="predict-pane-inner">
+        <div class="p-section">
+          <div class="p-section-label">📍 Location</div>
+          <div class="p-input-row">
+            <input class="p-input" type="text" id="p-city" placeholder="City or location…" onkeydown="if(event.key==='Enter')predictFetchWeather()"/>
+            <button class="p-btn" onclick="predictFetchWeather()">Fetch</button>
+          </div>
+          <div style="font-size:9.5px;color:var(--text3);margin-top:4px;font-family:var(--font-mono)">
+            Uses your OWM key · or <span style="color:var(--accent3);cursor:pointer" onclick="predictGPS()">📡 GPS</span>
+          </div>
+        </div>
+
+        <div class="p-section" id="p-weather-section" style="display:none">
+          <div class="p-section-label">☁️ Live Weather — <span id="p-city-label" style="color:var(--accent3)"></span></div>
+          <div class="weather-chips">
+            <div class="w-chip">
+              <div class="w-chip-icon">🌡️</div>
+              <div class="w-chip-val" id="p-temp">—</div>
+              <div class="w-chip-label">Temp °C</div>
+            </div>
+            <div class="w-chip">
+              <div class="w-chip-icon">💧</div>
+              <div class="w-chip-val" id="p-hum">—</div>
+              <div class="w-chip-label">Humidity %</div>
+            </div>
+            <div class="w-chip">
+              <div class="w-chip-icon">💨</div>
+              <div class="w-chip-val" id="p-wind">—</div>
+              <div class="w-chip-label">Wind km/h</div>
+            </div>
+            <div class="w-chip">
+              <div class="w-chip-icon">🌿</div>
+              <div class="w-chip-val" id="p-vdi-chip">50</div>
+              <div class="w-chip-label">VDI Index</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-section">
+          <div class="p-section-label">🌿 Vegetation Dryness (VDI)</div>
+          <div class="slider-label">
+            <span>0 = Lush · 100 = Dry</span>
+            <span class="vdi-val" id="vdi-display">50</span>
+          </div>
+          <input type="range" id="vdi-slider" min="0" max="100" value="50" oninput="updateVDI(this.value)"/>
+        </div>
+
+        <div class="p-section">
+          <div class="p-section-label">⚙️ ML Backend URL</div>
+          <input class="p-input" type="text" id="p-backend" value="http://localhost:5001/predict" placeholder="http://localhost:5001/predict"/>
+        </div>
+
+        <button class="p-btn run" id="p-run-btn" onclick="runPrediction()" disabled>🔍 Predict Fire Risk</button>
+
+        <div class="risk-result hidden" id="risk-result">
+          <div class="gauge-wrap">
+            <svg class="gauge-svg" viewBox="0 0 100 55">
+              <path d="M7,52 A43,43 0 0,1 93,52" fill="none" stroke="#1a2d40" stroke-width="9" stroke-linecap="round"/>
+              <path id="gauge-path" d="M7,52 A43,43 0 0,1 93,52" fill="none" stroke="#1a2d40" stroke-width="9" stroke-linecap="round"
+                stroke-dasharray="135" stroke-dashoffset="135" style="transition:stroke-dashoffset .9s ease,stroke .9s ease"/>
+              <text x="50" y="49" text-anchor="middle" fill="#dce8f0" font-size="11" font-weight="700" font-family="JetBrains Mono,monospace" id="gauge-pct">—</text>
+            </svg>
+          </div>
+          <div class="risk-label-big" id="risk-label" style="color:var(--text3)">Awaiting…</div>
+          <div class="prob-text">Fire Probability: <span class="prob-number" id="prob-num">—</span></div>
+          <div class="prob-bars">
+            <div class="prob-bar-item"><div class="bf" style="background:#22c55e;width:100%"></div><span>LOW <span id="p-low">—</span></span></div>
+            <div class="prob-bar-item"><div class="bf" style="background:#eab308;width:100%"></div><span>MOD <span id="p-mod">—</span></span></div>
+            <div class="prob-bar-item"><div class="bf" style="background:#ef4444;width:100%"></div><span>HI <span id="p-high">—</span></span></div>
+          </div>
+        </div>
+        <div class="action-card" id="action-card" style="display:none"></div>
+      </div>
+    </div>
+
+    <!-- SUBSCRIBE PANE -->
+    <div class="rtab-pane" id="pane-subscribe">
+      <div class="sub-pane-inner">
+        <div class="sub-hero">
+          <div class="sub-hero-icon">🔔</div>
+          <div class="sub-hero-title">Alert Subscriptions</div>
+          <div class="sub-hero-desc">Get notified via email or SMS when a forest zone crosses the risk threshold.</div>
+        </div>
+
+        <div class="sub-field">
+          <div class="sub-label">📧 Email Address <span class="optional">optional</span></div>
+          <input class="sub-input" type="email" id="sub-email" placeholder="you@example.com" autocomplete="off"/>
+        </div>
+
+        <div class="sub-field">
+          <div class="sub-label">📱 Mobile Number <span class="optional">optional</span></div>
+          <div class="phone-wrap">
+            <span class="phone-prefix">+91</span>
+            <input class="sub-input phone-input" type="tel" id="sub-phone" placeholder="98765 43210" maxlength="12" autocomplete="off"/>
+          </div>
+          <div style="font-size:9.5px;color:var(--text3);margin-top:3px;font-family:var(--font-mono)">India (+91) · 10-digit mobile</div>
+        </div>
+
+        <div class="sub-field">
+          <div class="sub-label">⚠️ Alert Threshold</div>
+          <div class="threshold-options">
+            <label class="threshold-opt selected" id="thr-high-opt" onclick="selectThreshold('high', this)">
+              <input type="radio" name="threshold" value="high" checked/>
+              <div class="threshold-opt-info">
+                <div class="threshold-opt-title">High Risk & Above</div>
+                <div class="threshold-opt-desc">Alerts when risk ≥ 60%</div>
+              </div>
+              <span class="threshold-opt-badge" style="background:rgba(249,115,22,.15);color:#f97316;border:1px solid rgba(249,115,22,.3)">≥60%</span>
+            </label>
+            <label class="threshold-opt" id="thr-crit-opt" onclick="selectThreshold('crit', this)">
+              <input type="radio" name="threshold" value="crit"/>
+              <div class="threshold-opt-info">
+                <div class="threshold-opt-title">Critical Only</div>
+                <div class="threshold-opt-desc">Alerts only when risk ≥ 80%</div>
+              </div>
+              <span class="threshold-opt-badge" style="background:rgba(255,45,85,.15);color:#ff2d55;border:1px solid rgba(255,45,85,.3)">≥80%</span>
+            </label>
+          </div>
+        </div>
+
+        <button class="sub-btn" id="sub-btn" onclick="subscribe()">🔔 Subscribe to Alerts</button>
+
+        <div class="sub-status" id="sub-status"></div>
+
+        <div class="sub-divider"></div>
+        <div class="sub-list-header">Active Subscriptions <span id="sub-count-badge" style="color:var(--accent3)">(0)</span></div>
+        <div id="sub-list">
+          <div style="font-size:10.5px;color:var(--text3);text-align:center;padding:10px;">No active subscriptions</div>
+        </div>
+
+        <div class="sub-note">
+          ✉️ Email requires <strong>Resend</strong> API key · 📱 SMS requires <strong>Fast2SMS</strong> API key in backend <code>.env</code>
+        </div>
+      </div>
+    </div>
+
+    <!-- WEATHER PANEL (always visible) -->
+    <div class="weather-panel">
+      <div class="panel-head">
+        <span class="panel-title" id="wx-zone-name">Weather Data</span>
+        <span style="display:flex;align-items:center;gap:5px;font-size:9.5px;color:var(--text3)"><div class="si-dot" id="wx-dot"></div><span id="wx-status">—</span></span>
+      </div>
+      <div class="zone-weather-grid">
+        <div class="wg-cell"><div class="wg-label">Temperature</div><div class="wg-val" id="wx-temp">—</div><div class="wg-sub" id="wx-feels">—</div></div>
+        <div class="wg-cell"><div class="wg-label">Humidity</div><div class="wg-val" id="wx-hum">—</div><div class="wg-sub">Relative</div></div>
+        <div class="wg-cell"><div class="wg-label">Wind</div><div class="wg-val" id="wx-wind">—</div><div class="wg-sub" id="wx-wind-dir">—</div></div>
+        <div class="wg-cell"><div class="wg-label">Condition</div><div class="wg-val" style="font-size:12px" id="wx-cond">—</div><div class="wg-sub" id="wx-vis">—</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- SCRIPTS -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
+<script>
+/* ══════════════════════════════════════════════════════════
+   CONSTANTS & STATE
+══════════════════════════════════════════════════════════ */
+const BACKEND_URL  = 'http://localhost:3001';
+const ML_URL       = 'http://localhost:5001/predict';
+let owmKey         = '';
+let weatherLayer   = null;
+let activeLayerName = 'none';
+let countdownSec   = 1800;
+let markers        = {};
+let selectedZone   = null;
+let zoneFilter     = 'all';
+let subscribers    = [];     // locally tracked subscriptions
+let predictWeatherData = null;
+
+const ZONE_SEED = [
+  // North India
+  {id:'Z01',name:'Jim Corbett Core',   lat:29.53, lng:78.77, base:72,t:38,h:22,w:20,state:'Uttarakhand'},
+  {id:'Z02',name:'Rajaji West',        lat:30.00, lng:78.10, base:55,t:36,h:28,w:15,state:'Uttarakhand'},
+  {id:'Z03',name:'Sariska Buffer',     lat:27.35, lng:76.42, base:83,t:42,h:14,w:28,state:'Rajasthan'},
+  {id:'Z04',name:'Ranthambore N',      lat:26.03, lng:76.50, base:61,t:40,h:19,w:22,state:'Rajasthan'},
+  // Northeast India
+  {id:'Z05',name:'Manas Core',         lat:26.70, lng:91.00, base:30,t:31,h:62,w:9, state:'Assam'},
+  {id:'Z06',name:'Kaziranga South',    lat:26.58, lng:93.17, base:18,t:28,h:72,w:7, state:'Assam'},
+  {id:'Z07',name:'Namdapha East',      lat:27.50, lng:96.60, base:22,t:27,h:75,w:6, state:'Arunachal Pradesh'},
+  // Central India
+  {id:'Z08',name:'Kanha Buffer',       lat:22.27, lng:80.60, base:45,t:36,h:38,w:14,state:'Madhya Pradesh'},
+  {id:'Z09',name:'Pench Reserve',      lat:21.68, lng:79.32, base:88,t:43,h:12,w:28,state:'Maharashtra'},
+  {id:'Z10',name:'Satpura Core',       lat:22.58, lng:78.10, base:79,t:41,h:18,w:23,state:'Madhya Pradesh'},
+  {id:'Z11',name:'Bandhavgarh E',      lat:23.72, lng:81.08, base:84,t:42,h:15,w:25,state:'Madhya Pradesh'},
+  {id:'Z12',name:'Bastar Forest',      lat:19.55, lng:81.75, base:35,t:32,h:55,w:10,state:'Chhattisgarh'},
+  // East India
+  {id:'Z13',name:'Simlipal Core',      lat:21.85, lng:86.50, base:48,t:35,h:40,w:13,state:'Odisha'},
+  {id:'Z14',name:'Sundarban Fringe',   lat:21.95, lng:89.18, base:27,t:30,h:68,w:11,state:'West Bengal'},
+  {id:'Z15',name:'Dalma Reserve',      lat:22.62, lng:86.20, base:57,t:37,h:33,w:16,state:'Jharkhand'},
+  // South India
+  {id:'Z16',name:'Bandipur North',     lat:11.70, lng:76.65, base:64,t:35,h:30,w:18,state:'Karnataka'},
+  {id:'Z17',name:'Anamalai Hills',     lat:10.38, lng:77.10, base:38,t:33,h:48,w:12,state:'Tamil Nadu'},
+  {id:'Z18',name:'Nagarhole Core',     lat:12.05, lng:76.10, base:52,t:34,h:36,w:15,state:'Karnataka'},
+  {id:'Z19',name:'Mudumalai East',     lat:11.57, lng:76.63, base:76,t:38,h:21,w:21,state:'Tamil Nadu'},
+  // West India
+  {id:'Z20',name:'Gir Forest East',    lat:21.12, lng:70.92, base:67,t:40,h:17,w:24,state:'Gujarat'},
+];
+let zones = ZONE_SEED.map(z=>({...z,risk:z.base,weather:null}));
+
+/* ══════════════════════════════════════════════════════════
+   HELPERS
+══════════════════════════════════════════════════════════ */
+function getRisk(v){if(v>=80)return'crit';if(v>=60)return'high';if(v>=40)return'elev';return'norm'}
+function getLabel(r){return{crit:'CRITICAL',high:'HIGH',elev:'ELEVATED',norm:'NORMAL'}[r]}
+function getRiskColor(r){return{crit:'#ff2d55',high:'#f97316',elev:'#eab308',norm:'#22c55e'}[r]}
+function jitter(v){return Math.min(100,Math.max(0,v+Math.round((Math.random()-.5)*6)))}
+function windDir(d){return['N','NE','E','SE','S','SW','W','NW'][Math.round(d/45)%8]}
+
+function toast(msg,type='',dur=3000){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className='toast '+(type||'');
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),dur);
+}
+
+/* ══════════════════════════════════════════════════════════
+   LEAFLET MAP
+══════════════════════════════════════════════════════════ */
+const map = L.map('map',{center:[23.5,82.5],zoom:5,zoomControl:true,minZoom:4,maxZoom:12,attributionControl:false});
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_matter/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19}).addTo(map);
+L.control.attribution({position:'bottomright'}).addTo(map);
+
+// ── INDIA BOUNDARY — embedded accurate polygon (no external fetch needed) ──
+// Traced from official survey data, clockwise from NW Gujarat coast
+const INDIA_POLY = [
+  // Gujarat coast & Rann of Kutch
+  [23.62,68.17],[23.40,68.60],[23.10,68.85],[22.45,68.75],[21.95,68.95],
+  // Saurashtra peninsula
+  [21.10,69.60],[20.60,70.55],[20.56,71.40],[21.00,72.12],[21.45,72.55],
+  [22.35,72.84],[22.92,72.64],[23.28,72.88],[23.75,72.32],[24.27,72.07],
+  // Rajasthan-Pakistan border
+  [24.42,71.33],[24.90,70.80],[25.22,70.26],[25.75,69.70],[26.36,69.50],
+  [26.62,70.20],[27.10,70.28],[27.55,70.52],[28.05,70.54],[28.50,70.18],
+  [29.02,70.23],[29.45,71.04],[30.05,71.04],[30.55,71.28],
+  // Punjab-J&K-Himachal border
+  [31.05,72.02],[31.65,72.62],[32.30,73.37],[33.12,74.02],[33.75,74.48],
+  [34.12,74.52],[34.68,75.32],[35.50,75.07],[35.67,74.55],
+  // Ladakh / Line of Actual Control (goes high north)
+  [35.20,76.80],[35.65,77.90],[34.72,78.05],[34.02,79.52],
+  // Nepal & Bhutan border (Himalayan arc)
+  [32.92,79.48],[32.52,81.02],[31.02,80.02],[30.02,82.02],[29.52,83.32],
+  [28.22,84.03],[27.55,85.75],[27.30,86.60],[27.42,87.20],[26.88,88.13],
+  [27.00,88.78],[26.80,89.60],[26.85,90.35],
+  // Northeast India (Assam-Arunachal arc)
+  [26.55,91.02],[27.02,92.05],[27.48,93.02],[27.10,94.70],[27.52,95.95],
+  [28.00,97.08],
+  // Myanmar border going south
+  [27.05,97.47],[25.55,97.40],[24.12,97.05],[23.65,94.72],[23.52,93.10],
+  [23.08,92.85],[22.47,92.60],[22.00,92.08],
+  // Bangladesh border
+  [23.10,91.47],[24.35,91.00],[24.70,91.65],[25.22,89.83],[25.55,89.70],
+  [26.00,90.00],[26.11,89.72],[25.73,89.52],
+  // West Bengal & Bay of Bengal coast
+  [22.50,89.20],[21.93,89.50],[21.65,88.08],[21.10,87.52],
+  // Odisha & Andhra coast
+  [20.52,86.95],[19.85,85.88],[19.20,85.20],[18.53,84.52],[17.80,83.30],
+  [17.05,82.28],[16.03,81.02],[15.52,80.35],
+  // Tamil Nadu coast
+  [14.52,80.02],[13.62,80.23],[12.80,80.32],[11.82,79.82],[10.72,79.83],
+  [9.35,79.33],[8.80,78.22],[8.12,77.55],
+  // Kanyakumari tip & Kerala coast
+  [8.42,77.00],[8.82,76.60],[9.50,76.38],[10.05,76.22],[11.02,75.82],
+  [12.02,74.87],[13.05,74.73],[14.52,74.22],[15.82,73.82],
+  // Maharashtra & Gujarat west coast
+  [17.05,73.40],[18.05,72.82],[19.05,72.90],[19.85,72.83],[20.58,72.88],
+  [21.08,72.57],
+  // back to start
+  [22.45,68.75],[23.10,68.85],[23.62,68.17]
+];
+
+// Draw mainland India
+L.polygon(INDIA_POLY,{
+  color:'rgba(34,211,238,0.50)',
+  weight:1.8,
+  fillColor:'rgba(34,211,238,0.04)',
+  fillOpacity:1,
+  dashArray:'6,4',
+  lineJoin:'round'
+}).addTo(map);
+
+// Also try fetching state boundaries from a reliable lightweight source
+fetch('https://cdn.jsdelivr.net/gh/geohacker/india@master/state/india_state.geojson')
+  .then(r=>r.ok?r.json():null).then(d=>{
+    if(!d)return;
+    L.geoJSON(d,{style:{color:'rgba(34,211,238,0.12)',weight:0.5,fillOpacity:0,dashArray:'2,4'}}).addTo(map);
+  }).catch(()=>{});
+
+function createMarker(zone){
+  const r=getRisk(zone.risk);const color=getRiskColor(r);
+  const size=r==='crit'?18:r==='high'?16:r==='elev'?14:12;
+  const icon=L.divIcon({
+    className:'',
+    html:`<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2px solid rgba(255,255,255,.25);box-shadow:0 0 ${r==='crit'?18:8}px ${color};cursor:pointer;${r==='crit'?'animation:marker-pulse 1.5s infinite':''}"></div>`,
+    iconSize:[size,size],iconAnchor:[size/2,size/2]
+  });
+  return L.marker([zone.lat,zone.lng],{icon}).addTo(map)
+    .bindPopup(makePopup(zone),{maxWidth:230,className:'fw-popup'})
+    .on('click',()=>selectZone(zone.id));
+}
+
+function makePopup(zone){
+  const r=getRisk(zone.risk);const color=getRiskColor(r);const wx=zone.weather;
+  return`<div style="background:#111820;padding:12px;border-radius:8px;min-width:195px;font-family:'JetBrains Mono',monospace">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+      <div><div style="font-size:12px;font-weight:700;color:#dce8f0">${zone.name}</div><div style="font-size:9.5px;color:#3e5870">${zone.state} · ${zone.id}</div></div>
+      <div style="background:${color}22;color:${color};font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid ${color}44">${getLabel(r)}</div>
+    </div>
+    <div style="height:3px;background:#1a2d40;border-radius:2px;margin-bottom:8px;overflow:hidden"><div style="height:100%;width:${zone.risk}%;background:${color};border-radius:2px"></div></div>
+    <div style="font-size:18px;font-weight:700;color:${color};margin-bottom:8px">${zone.risk}% <span style="font-size:10px;color:#7fa0b8;font-weight:400">risk index</span></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px">
+      <div style="background:#18212c;border-radius:3px;padding:4px;text-align:center"><div style="font-size:8.5px;color:#3e5870;text-transform:uppercase">Temp</div><div style="font-size:12px;font-weight:600;color:#dce8f0">${wx?Math.round(wx.main.temp):zone.t}°C</div></div>
+      <div style="background:#18212c;border-radius:3px;padding:4px;text-align:center"><div style="font-size:8.5px;color:#3e5870;text-transform:uppercase">Hum</div><div style="font-size:12px;font-weight:600;color:#dce8f0">${wx?wx.main.humidity:zone.h}%</div></div>
+      <div style="background:#18212c;border-radius:3px;padding:4px;text-align:center"><div style="font-size:8.5px;color:#3e5870;text-transform:uppercase">Wind</div><div style="font-size:12px;font-weight:600;color:#dce8f0">${wx?Math.round(wx.wind.speed*3.6):zone.w}</div></div>
+    </div>
+  </div>`;
+}
+
+zones.forEach(z=>{markers[z.id]=createMarker(z)});
+const markerPulse=document.createElement('style');
+markerPulse.textContent='@keyframes marker-pulse{0%,100%{box-shadow:0 0 16px #ff2d55}50%{box-shadow:0 0 30px #ff2d55,0 0 6px #ff2d55}}';
+document.head.appendChild(markerPulse);
+
+/* ══════════════════════════════════════════════════════════
+   LAYER CONTROLS
+══════════════════════════════════════════════════════════ */
+function setLayer(name,btn){
+  document.querySelectorAll('.layer-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');activeLayerName=name;
+  if(weatherLayer){map.removeLayer(weatherLayer);weatherLayer=null;}
+  if(name==='none')return;
+  if(!owmKey){toast('⚠️ Enter OpenWeather key first','warn');document.getElementById('lb-none').classList.add('active');btn.classList.remove('active');activeLayerName='none';return;}
+  weatherLayer=L.tileLayer(`https://tile.openweathermap.org/map/${name}/{z}/{x}/{y}.png?appid=${owmKey}`,{opacity:.6,maxZoom:19}).addTo(map);
+}
+
+/* ══════════════════════════════════════════════════════════
+   OPENWEATHER API
+══════════════════════════════════════════════════════════ */
+async function fetchWeatherForZone(zone){
+  if(!owmKey)return null;
+  try{const r=await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${zone.lat}&lon=${zone.lng}&appid=${owmKey}&units=metric`);return r.ok?await r.json():null;}catch{return null;}
+}
+async function fetchAllWeather(){
+  if(!owmKey)return;
+  const batches=[];for(let i=0;i<zones.length;i+=5)batches.push(zones.slice(i,i+5));
+  for(const batch of batches){
+    const res=await Promise.all(batch.map(z=>fetchWeatherForZone(z)));
+    res.forEach((wx,i)=>{if(wx)batch[i].weather=wx;});
+    await new Promise(r=>setTimeout(r,300));
+  }
+  updateRiskFromWeather();refreshUI();
+}
+function updateRiskFromWeather(){
+  zones.forEach(z=>{
+    if(!z.weather)return;
+    const wx=z.weather;const temp=wx.main.temp;const hum=wx.main.humidity;const wind=wx.wind.speed*3.6;
+    z.risk=Math.round(Math.max(0,Math.min(40,(temp-20)*2))+Math.max(0,Math.min(35,(100-hum)*0.35))+Math.max(0,Math.min(25,wind*0.8)));
+    z.t=Math.round(temp);z.h=hum;z.w=Math.round(wind);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════
+   BACKEND API
+   Tries /api/zones first, then /zones as fallback
+   so it works regardless of how your server.js names the route
+══════════════════════════════════════════════════════════ */
+let backendActuallyReachable = false;
+
+async function fetchBackend(){
+  // Try primary route, then common fallbacks
+  const routes = ['/api/zones', '/api/health', '/zones', '/api/zone', '/zone'];
+  for(const route of routes){
+    try{
+      const r = await fetch(`${BACKEND_URL}${route}`,{signal:AbortSignal.timeout(4000)});
+      if(r.status===404) continue; // try next route
+      if(!r.ok) throw new Error(`HTTP ${r.status}`);
+      const data = await r.json();
+      if(data.zones&&Array.isArray(data.zones)){
+        data.zones.forEach(bz=>{
+          const z=zones.find(z=>z.id===bz.id);
+          if(z){if(bz.risk!=null)z.risk=bz.risk;if(bz.temperature!=null)z.t=bz.temperature;if(bz.humidity!=null)z.h=bz.humidity;if(bz.wind_speed!=null)z.w=bz.wind_speed;}
+        });
+      }
+      backendActuallyReachable = true;
+      setBackendStatus(true, route);
+      return true;
+    }catch(err){
+      if(err.name==='AbortError'||err.message.includes('fetch')) break; // server is down entirely
+      // else 404 / non-ok, continue to next route
+    }
+  }
+  // If we got here — either server is down or no matching route found
+  // Try a simple health-check ping to distinguish the two cases
+  try{
+    const ping = await fetch(`${BACKEND_URL}/api/health`,{signal:AbortSignal.timeout(2000)});
+    // Server responded to /api/health — backend is up, just zone route gave 404
+    backendActuallyReachable = true;
+    setBackendStatus('noroute');
+  }catch{
+    backendActuallyReachable = false;
+    setBackendStatus(false);
+  }
+  zones.forEach(z=>{z.risk=jitter(z.risk)});
+  return false;
+}
+function setBackendStatus(state, route){
+  const dot=document.getElementById('bs-dot');
+  const txt=document.getElementById('bs-text');
+  if(state===true){
+    dot.className='bs-dot on';
+    txt.textContent='Backend Online';
+    document.getElementById('backend-url').textContent=`Backend: ${BACKEND_URL}${route||''}`;
+  }else if(state==='noroute'){
+    dot.className='bs-dot'; dot.style.background='#eab308';
+    txt.textContent='⚠ Route missing';
+    document.getElementById('backend-url').textContent=`Backend reachable — add /api/zones route`;
+  }else{
+    dot.className='bs-dot off';
+    txt.textContent='Demo Mode';
+    document.getElementById('backend-url').textContent=`Backend: ${BACKEND_URL} (offline)`;
+  }
+}
+
+async function refreshAll(){
+  await fetchBackend();
+  if(owmKey)await fetchAllWeather();
+  refreshUI();
+}
+
+/* ══════════════════════════════════════════════════════════
+   UI RENDER
+══════════════════════════════════════════════════════════ */
+function refreshUI(){renderMetrics();renderZoneList();renderAlerts();updateMarkers();if(selectedZone){const z=zones.find(z=>z.id===selectedZone);if(z)showWeatherPanel(z);}}
+function updateMarkers(){zones.forEach(z=>{if(markers[z.id]){map.removeLayer(markers[z.id]);markers[z.id]=createMarker(z);}});}
+
+function renderMetrics(){
+  const crit=zones.filter(z=>getRisk(z.risk)==='crit').length;
+  const high=zones.filter(z=>getRisk(z.risk)==='high').length;
+  const avg=Math.round(zones.reduce((s,z)=>s+z.risk,0)/zones.length);
+  const avgT=Math.round(zones.reduce((s,z)=>s+z.t,0)/zones.length);
+  document.getElementById('m-crit').textContent=crit;
+  document.getElementById('m-crit').className='metric-val '+(crit>0?'danger':'ok');
+  document.getElementById('m-high').textContent=high;
+  document.getElementById('m-high').className='metric-val '+(high>0?'warn':'ok');
+  document.getElementById('m-avg').textContent=avg+'%';
+  document.getElementById('m-avg').className='metric-val '+(avg>=70?'danger':avg>=50?'warn':'info');
+  document.getElementById('m-temp').textContent=avgT+'°C';
+  document.getElementById('m-subs').textContent=subscribers.length;
+  document.getElementById('alert-count')?document.getElementById('alert-count').textContent=crit+high:'';
+}
+
+function renderZoneList(){
+  const filtered=zoneFilter==='all'?zones:zones.filter(z=>getRisk(z.risk)===zoneFilter);
+  document.getElementById('active-count').textContent=filtered.length;
+  document.getElementById('zone-list').innerHTML=filtered.sort((a,b)=>b.risk-a.risk).map(z=>{
+    const r=getRisk(z.risk);const color=getRiskColor(r);
+    return`<div class="zone-row ${r} ${selectedZone===z.id?'selected':''}" onclick="selectZone('${z.id}')">
+      <div class="zr-info">
+        <div class="zr-name">${z.name}</div>
+        <div class="zr-bar-wrap"><div class="zr-bar" style="width:${z.risk}%;background:${color}"></div></div>
+        <div style="font-size:8.5px;color:var(--text3);margin-top:2px;font-family:var(--font-mono)">${z.id} · ${z.state}</div>
+      </div>
+      <div class="zr-right"><div class="zr-pct ${r}">${z.risk}%</div><div class="zr-status">${getLabel(r)}</div></div>
+    </div>`;
+  }).join('');
+}
+
+function renderAlerts(){
+  const alerts=zones.filter(z=>getRisk(z.risk)==='crit'||getRisk(z.risk)==='high').sort((a,b)=>b.risk-a.risk);
+  const list=document.getElementById('alerts-list');
+  if(!alerts.length){list.innerHTML='<div class="no-alerts">✅ All zones nominal — no active alerts</div>';return;}
+  list.innerHTML=alerts.map(z=>{
+    const r=getRisk(z.risk);const mAgo=Math.floor(Math.random()*20);
+    return`<div class="alert-row ${r}">
+      <div class="ar-header">
+        <span class="ar-zone ${r}">${z.id}</span>
+        <span class="ar-time">${mAgo===0?'Just now':mAgo+'m ago'}</span>
+      </div>
+      <div class="ar-msg">${z.name} — Risk at <strong>${z.risk}%</strong></div>
+      <div class="ar-stats">
+        <div class="ar-stat"><div class="ar-stat-label">Temp</div><div class="ar-stat-val">${z.t}°C</div></div>
+        <div class="ar-stat"><div class="ar-stat-label">Hum</div><div class="ar-stat-val">${z.h}%</div></div>
+        <div class="ar-stat"><div class="ar-stat-label">Wind</div><div class="ar-stat-val">${z.w}km/h</div></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function selectZone(id){
+  selectedZone=id;const zone=zones.find(z=>z.id===id);
+  if(!zone)return;
+  map.setView([zone.lat,zone.lng],7,{animate:true,duration:.5});
+  markers[id].openPopup();
+  showWeatherPanel(zone);
+  renderZoneList();
+}
+
+function showWeatherPanel(zone){
+  const wx=zone.weather;
+  document.getElementById('wx-zone-name').textContent=zone.name;
+  if(wx){
+    document.getElementById('wx-dot').style.background='#22c55e';
+    document.getElementById('wx-status').textContent='Live';
+    document.getElementById('wx-temp').textContent=Math.round(wx.main.temp)+'°C';
+    document.getElementById('wx-feels').textContent='Feels '+Math.round(wx.main.feels_like)+'°C';
+    document.getElementById('wx-hum').textContent=wx.main.humidity+'%';
+    document.getElementById('wx-wind').textContent=Math.round(wx.wind.speed*3.6)+'km/h';
+    document.getElementById('wx-wind-dir').textContent=windDir(wx.wind.deg||0);
+    document.getElementById('wx-cond').textContent=wx.weather[0].main;
+    document.getElementById('wx-vis').textContent='Vis '+((wx.visibility||10000)/1000).toFixed(1)+'km';
+  }else{
+    document.getElementById('wx-dot').style.background='#eab308';
+    document.getElementById('wx-status').textContent='Demo';
+    document.getElementById('wx-temp').textContent=zone.t+'°C';
+    document.getElementById('wx-feels').textContent='Estimated';
+    document.getElementById('wx-hum').textContent=zone.h+'%';
+    document.getElementById('wx-wind').textContent=zone.w+'km/h';
+    document.getElementById('wx-wind-dir').textContent='—';
+    document.getElementById('wx-cond').textContent='No API key';
+    document.getElementById('wx-vis').textContent='—';
+  }
+}
+
+/* ══════════════════════════════════════════════════════════
+   ZONE FILTER & SETTINGS
+══════════════════════════════════════════════════════════ */
+function setZoneFilter(f,btn){
+  zoneFilter=f;
+  document.querySelectorAll('.ftab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');renderZoneList();
+}
+function applySettings(){
+  owmKey=document.getElementById('owm-key').value.trim();
+  if(!owmKey){toast('⚠️ Enter a valid OpenWeather API key','warn');return;}
+  fetchAllWeather();
+  if(activeLayerName!=='none'){
+    if(weatherLayer)map.removeLayer(weatherLayer);
+    weatherLayer=L.tileLayer(`https://tile.openweathermap.org/map/${activeLayerName}/{z}/{x}/{y}.png?appid=${owmKey}`,{opacity:.6,maxZoom:19}).addTo(map);
+  }
+  toast('✅ OWM key applied — fetching weather…','success');
+}
+
+/* ══════════════════════════════════════════════════════════
+   RIGHT SIDEBAR TABS
+══════════════════════════════════════════════════════════ */
+function switchRTab(name,btn){
+  document.querySelectorAll('.rtab').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.rtab-pane').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('pane-'+name).classList.add('active');
+}
+
+/* ══════════════════════════════════════════════════════════
+   PREDICT TAB — ML Fire Risk Prediction
+══════════════════════════════════════════════════════════ */
+function updateVDI(v){
+  document.getElementById('vdi-display').textContent=v;
+  const chip=document.getElementById('p-vdi-chip');if(chip)chip.textContent=v;
+}
+
+async function predictFetchWeather(){
+  const city=document.getElementById('p-city').value.trim();
+  const key=document.getElementById('owm-key').value.trim()||owmKey;
+  if(!city){toast('⚠️ Enter a city name','warn');return;}
+  if(!key){toast('⚠️ Enter your OWM API key in header','warn');return;}
+  document.getElementById('p-run-btn').disabled=true;
+  toast('Fetching weather…');
+  try{
+    const r=await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${key}&units=metric`);
+    const data=await r.json();
+    if(data.cod!==200)throw new Error(data.message||'City not found');
+    predictWeatherData={
+      temperature:data.main.temp,humidity:data.main.humidity,
+      wind_speed:+(data.wind.speed*3.6).toFixed(1),
+      latitude:data.coord.lat,longitude:data.coord.lon,
+      city:data.name,country:data.sys.country
+    };
+    document.getElementById('p-city-label').textContent=data.name+', '+data.sys.country;
+    document.getElementById('p-temp').textContent=data.main.temp.toFixed(1);
+    document.getElementById('p-hum').textContent=data.main.humidity;
+    document.getElementById('p-wind').textContent=predictWeatherData.wind_speed;
+    document.getElementById('p-vdi-chip').textContent=document.getElementById('vdi-slider').value;
+    document.getElementById('p-weather-section').style.display='';
+    document.getElementById('p-run-btn').disabled=false;
+    toast('✅ Weather loaded for '+data.name,'success');
+  }catch(e){
+    toast('❌ '+e.message,'error');
+    document.getElementById('p-run-btn').disabled=false;
+  }
+}
+
+async function predictGPS(){
+  if(!navigator.geolocation){toast('GPS not available','error');return;}
+  const key=document.getElementById('owm-key').value.trim()||owmKey;
+  if(!key){toast('⚠️ Enter your OWM API key first','warn');return;}
+  toast('Getting GPS…');
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    const {latitude:lat,longitude:lon}=pos.coords;
+    try{
+      const r=await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${key}&units=metric`);
+      const data=await r.json();
+      if(data.cod!==200)throw new Error(data.message);
+      document.getElementById('p-city').value=data.name;
+      predictWeatherData={temperature:data.main.temp,humidity:data.main.humidity,wind_speed:+(data.wind.speed*3.6).toFixed(1),latitude:data.coord.lat,longitude:data.coord.lon,city:data.name,country:data.sys.country};
+      document.getElementById('p-city-label').textContent=data.name+', '+data.sys.country;
+      document.getElementById('p-temp').textContent=data.main.temp.toFixed(1);
+      document.getElementById('p-hum').textContent=data.main.humidity;
+      document.getElementById('p-wind').textContent=predictWeatherData.wind_speed;
+      document.getElementById('p-vdi-chip').textContent=document.getElementById('vdi-slider').value;
+      document.getElementById('p-weather-section').style.display='';
+      document.getElementById('p-run-btn').disabled=false;
+      toast('✅ GPS: '+data.name,'success');
+    }catch(e){toast('❌ '+e.message,'error');}
+  },err=>toast('❌ GPS: '+err.message,'error'));
+}
+
+function localSimulate({temperature,humidity,wind_speed,vegetation_dryness}){
+  const t=Math.max(0,temperature-15)/45,h=(100-humidity)/100,w=wind_speed/120,v=vegetation_dryness/100;
+  let p=Math.min(1,Math.max(0,.35*t+.30*h+.20*w+.15*v));
+  const risk_level=p<.35?'Low':p<.65?'Moderate':'High';
+  return{risk_level,probability:p,prob_low:p<.35?0.8-p:0.1,prob_moderate:p<.35?p:p<.65?0.6:0.15,prob_high:p>0.65?p:p>0.35?p*0.5:0.05};
+}
+
+async function runPrediction(){
+  if(!predictWeatherData){toast('⚠️ Fetch weather first','warn');return;}
+  const vdi=parseInt(document.getElementById('vdi-slider').value);
+  const backendUrl=document.getElementById('p-backend').value.trim();
+  const btn=document.getElementById('p-run-btn');btn.disabled=true;
+  toast('Sending to ML model…');
+
+  const payload={temperature:predictWeatherData.temperature,humidity:predictWeatherData.humidity,wind_speed:predictWeatherData.wind_speed,vegetation_dryness:vdi,latitude:predictWeatherData.latitude,longitude:predictWeatherData.longitude};
+
+  let result=null;let fromBackend=true;
+  try{
+    const res=await fetch(backendUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    result=await res.json();
+  }catch(e){
+    console.warn('ML offline — simulating:',e.message);
+    result=localSimulate(payload);result._sim=true;fromBackend=false;
+    toast('⚠️ ML offline — showing simulation','warn',4000);
+  }
+
+  displayPrediction(result,fromBackend);
+  btn.disabled=false;
+}
+
+function displayPrediction(data,fromBackend){
+  const{risk_level,probability,prob_low,prob_moderate,prob_high}=data;
+  const pct=Math.round(probability*100);
+  const colorMap={Low:'#22c55e',Moderate:'#eab308',High:'#ef4444'};
+  const emojiMap={Low:'🟢',Moderate:'🟡',High:'🔴'};
+  const color=colorMap[risk_level]||'#888';
+  const off=135-(pct/100)*135;
+  document.getElementById('gauge-path').style.strokeDashoffset=off;
+  document.getElementById('gauge-path').style.stroke=color;
+  document.getElementById('gauge-pct').textContent=pct+'%';
+  document.getElementById('risk-label').textContent=emojiMap[risk_level]+' '+risk_level+' Risk';
+  document.getElementById('risk-label').style.color=color;
+  document.getElementById('prob-num').textContent=(probability*100).toFixed(1)+'%';
+  document.getElementById('p-low').textContent=((prob_low||0)*100).toFixed(0)+'%';
+  document.getElementById('p-mod').textContent=((prob_moderate||0)*100).toFixed(0)+'%';
+  document.getElementById('p-high').textContent=((prob_high||0)*100).toFixed(0)+'%';
+  document.getElementById('risk-result').className='risk-result show-result';
+
+  const actions={
+    Low:[{i:'✅',t:'Conditions safe. Continue routine monitoring.'},{i:'📋',t:'Confirm suppression equipment is ready.'},{i:'📡',t:'Poll live weather every 30 min.'}],
+    Moderate:[{i:'⚠️',t:'Alert patrol teams, increase check frequency.'},{i:'🚧',t:'Restrict campfires and controlled burns.'},{i:'📣',t:'Issue advisory for forest settlements.'},{i:'🛢️',t:'Pre-position water tankers at entry points.'}],
+    High:[{i:'🚨',t:'IMMEDIATE — dispatch rapid response.'},{i:'🚒',t:'Activate all firefighting units.'},{i:'📵',t:'Enforce no-entry, evacuate high-risk areas.'},{i:'🛰️',t:'Request aerial surveillance and water-drop.'},{i:'📞',t:'Notify state forest dept & disaster authority.'}]
+  };
+  const ac=document.getElementById('action-card');ac.style.display='';
+  ac.innerHTML=(actions[risk_level]||[]).map(a=>`<div class="action-item"><span class="action-icon">${a.i}</span><span>${a.t}</span></div>`).join('');
+
+  // Also fly map to prediction location
+  if(predictWeatherData)map.flyTo([predictWeatherData.latitude,predictWeatherData.longitude],8,{duration:1.5});
+  const alertMsg={Low:'✅ Low risk.',Moderate:'⚠️ Moderate fire risk detected!',High:'🚨 HIGH FIRE RISK — immediate action!'};
+  toast(alertMsg[risk_level],risk_level==='High'?'error':risk_level==='Moderate'?'warn':'success',4000);
+}
+
+/* ══════════════════════════════════════════════════════════
+   SUBSCRIBE TAB — Alert Subscriptions
+══════════════════════════════════════════════════════════ */
+let selectedThreshold = 'high';  // 'high' (≥60%) or 'crit' (≥80%)
+
+function selectThreshold(val, label){
+  selectedThreshold=val;
+  document.querySelectorAll('.threshold-opt').forEach(o=>o.classList.remove('selected'));
+  label.classList.add('selected');
+}
+
+async function subscribe(){
+  const email=document.getElementById('sub-email').value.trim();
+  const phone=document.getElementById('sub-phone').value.trim();
+  if(!email&&!phone){toast('⚠️ Enter at least email or phone','warn');return;}
+  if(phone&&(!/^\d{10}$/.test(phone.replace(/\s/g,'')))){toast('⚠️ Enter a valid 10-digit mobile number','warn');return;}
+  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){toast('⚠️ Enter a valid email address','warn');return;}
+
+  const btn=document.getElementById('sub-btn');btn.disabled=true;
+  const thresholdVal=selectedThreshold==='crit'?0.80:0.60;
+  const thresholdLabel=selectedThreshold==='crit'?'Critical ≥80%':'High ≥60%';
+  const payload={email:email||null,phone:phone?'+91'+phone.replace(/\s/g,''):null,threshold:thresholdVal};
+  const statusEl=document.getElementById('sub-status');
+
+  // Show sending state
+  statusEl.className='sub-status show';
+  statusEl.style.background='rgba(34,211,238,.06)';statusEl.style.borderColor='rgba(34,211,238,.2)';statusEl.style.color='var(--accent3)';
+  statusEl.innerHTML='⏳ Sending to backend…';
+
+  try{
+    const res=await fetch(`${BACKEND_URL}/api/alerts/subscribe`,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload),
+      signal:AbortSignal.timeout(6000)
+    });
+
+    if(res.status===404){
+      // Backend is up but route not yet added to server.js
+      throw Object.assign(new Error('ROUTE_MISSING'), {routeMissing:true});
+    }
+    if(!res.ok){
+      const err=await res.json().catch(()=>({}));
+      throw new Error(err.message||`HTTP ${res.status}`);
+    }
+    const data=await res.json();
+
+    const sub={email:email||null,phone:phone?'+91'+phone.replace(/\s/g,''):null,threshold:thresholdVal,id:data.id||Date.now().toString()};
+    subscribers.push(sub);renderSubList();renderMetrics();
+
+    statusEl.className='sub-status success show';
+    statusEl.innerHTML=`✅ <strong>Subscribed!</strong> Threshold: ${thresholdLabel}<br>
+      ${email?`📧 Verification email sent to <strong>${email}</strong><br>`:''}
+      ${phone?`📱 Confirmation SMS sent to <strong>+91 ${phone}</strong>`:''}`;
+    document.getElementById('sub-email').value='';
+    document.getElementById('sub-phone').value='';
+    toast('✅ Subscribed! Check your email/SMS.','success',5000);
+
+  }catch(e){
+    if(e.routeMissing){
+      // Server is running but /api/subscribe route not in server.js yet
+      const sub={email:email||null,phone:phone?'+91'+phone.replace(/\s/g,''):null,threshold:thresholdVal,id:Date.now().toString(),localOnly:true};
+      subscribers.push(sub);renderSubList();renderMetrics();
+      statusEl.className='sub-status warn show';
+      statusEl.style.background='rgba(234,179,8,.07)';statusEl.style.borderColor='rgba(234,179,8,.25)';statusEl.style.color='#eab308';
+      statusEl.innerHTML=`⚠️ <strong>Saved locally.</strong> Backend is running but the <code>/api/subscribe</code> route is missing from <code>server.js</code>.<br>Share your server.js and I'll add the route for you.`;
+      document.getElementById('sub-email').value='';document.getElementById('sub-phone').value='';
+      toast('⚠️ Backend route missing — saved locally','warn',5000);
+    } else if(e.name==='AbortError'||e.message.includes('fetch')){
+      // Genuine network error — backend is down
+      const sub={email:email||null,phone:phone?'+91'+phone.replace(/\s/g,''):null,threshold:thresholdVal,id:Date.now().toString(),localOnly:true};
+      subscribers.push(sub);renderSubList();renderMetrics();
+      statusEl.className='sub-status show';
+      statusEl.style.background='rgba(239,68,68,.07)';statusEl.style.borderColor='rgba(239,68,68,.2)';statusEl.style.color='#ef4444';
+      statusEl.innerHTML=`🔴 <strong>Backend offline.</strong> Saved locally.<br>Start backend with <code>npm run dev</code> in the <code>backend/</code> folder.<br>Subscriptions will sync when reconnected.`;
+      document.getElementById('sub-email').value='';document.getElementById('sub-phone').value='';
+      toast('🔴 Backend offline — saved locally','error',5000);
+    } else {
+      statusEl.className='sub-status error show';
+      statusEl.innerHTML=`❌ Error: ${e.message}`;
+      toast('❌ Subscribe failed: '+e.message,'error',5000);
+    }
+  }
+  btn.disabled=false;
+}
+
+async function unsubscribe(id){
+  const sub=subscribers.find(s=>s.id===id);if(!sub)return;
+  try{
+    await fetch(`${BACKEND_URL}/api/unsubscribe`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id}),signal:AbortSignal.timeout(4000)});
+  }catch(e){console.warn('Backend unsubscribe failed:',e.message);}
+  subscribers=subscribers.filter(s=>s.id!==id);
+  renderSubList();renderMetrics();
+  toast('🔕 Unsubscribed','');
+}
+
+function renderSubList(){
+  const el=document.getElementById('sub-list');
+  document.getElementById('sub-count-badge').textContent=`(${subscribers.length})`;
+  if(!subscribers.length){el.innerHTML='<div style="font-size:10.5px;color:var(--text3);text-align:center;padding:10px;">No active subscriptions</div>';return;}
+  el.innerHTML=subscribers.map(s=>{
+    const contact=[];if(s.email)contact.push('📧 '+s.email);if(s.phone)contact.push('📱 '+s.phone);
+    const thr=s.threshold>=0.80?'Critical ≥80%':'High ≥60%';
+    const thrColor=s.threshold>=0.80?'var(--crit)':'var(--orange)';
+    return`<div class="sub-chip">
+      <div class="sub-chip-info">
+        <div class="sub-chip-contact">${contact.join(' · ')}</div>
+        <div class="sub-chip-meta">Threshold: <span style="color:${thrColor};font-weight:600">${thr}</span>${s.localOnly?' · local only':''}</div>
+      </div>
+      <button class="unsub-btn" onclick="unsubscribe('${s.id}')">✕</button>
+    </div>`;
+  }).join('');
+}
+
+/* ══════════════════════════════════════════════════════════
+   CLOCK & COUNTDOWN
+══════════════════════════════════════════════════════════ */
+setInterval(()=>{document.getElementById('sys-time').textContent=new Date().toLocaleTimeString('en-IN',{hour12:false})},1000);
+document.getElementById('sys-time').textContent=new Date().toLocaleTimeString('en-IN',{hour12:false});
+
+function tickCountdown(){
+  countdownSec--;
+  if(countdownSec<=0){countdownSec=1800;refreshAll();}
+  const m=Math.floor(countdownSec/60),s=countdownSec%60;
+  document.getElementById('cd-display').textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  document.getElementById('cd-bar').style.width=(countdownSec/1800*100)+'%';
+}
+setInterval(tickCountdown,1000);
+
+// Lightweight background refresh (non-blocking)
+setInterval(async()=>{await fetchBackend();refreshUI();},10000);
+
+/* ══════════════════════════════════════════════════════════
+   INIT
+══════════════════════════════════════════════════════════ */
+(async()=>{
+  await fetchBackend();
+  refreshUI();
+  const firstCrit=zones.sort((a,b)=>b.risk-a.risk)[0];
+  if(firstCrit)showWeatherPanel(firstCrit);
+  renderSubList();
+
+  // Fetch existing subscribers count from backend (if available)
+  try{
+    const r=await fetch(`${BACKEND_URL}/api/alerts/subscribers`,{signal:AbortSignal.timeout(3000)});
+    if(r.ok){
+      const d=await r.json();
+      if(d.count!=null)document.getElementById('m-subs').textContent=d.count;
+    }
+  }catch{}
+})();
+</script>
+</body>
 </html>
