@@ -1,7 +1,7 @@
 """
-app.py  —  ForestFire India ML Service  (Full Feature Set)
+app.py  —  ForestFire India ML Service  (Full Feature Set v2)
 ===========================================================
-Loads model.pkl trained with train_model.py (full features)
+Loads model.pkl trained with train_model.py (full 31 features)
 and serves predictions via REST endpoints.
 
 Endpoints
@@ -55,6 +55,89 @@ except FileNotFoundError:
 _india_cache: dict = {}
 
 
+# ─── Fire Weather Index (FWI) computation ────────────────────────────────────
+
+def compute_fwi(temp, rh, wind_ms, rain):
+    """
+    Simplified Canadian FWI system — same formula used by India's FSI.
+    Inputs: temp (°C), rh (%), wind_ms (m/s), rain (mm)
+    Returns: dict with ffmc, isi, bui, fwi
+    """
+    wind = wind_ms * 3.6   # m/s → km/h
+
+    fmc_prev = 85.0
+    bui_prev = 40.0
+
+    # FFMC
+    mo = 147.2 * (101 - fmc_prev) / (59.5 + fmc_prev)
+    if rain > 0.5:
+        rf = rain - 0.5
+        mo = mo + 42.5 * rf * math.exp(-100 / (251 - mo)) * (1 - math.exp(-6.93 / rf))
+        mo = min(mo, 250)
+
+    ed = (0.942 * (rh ** 0.679)
+          + 11 * math.exp((rh - 100) / 10)
+          + 0.18 * (21.1 - temp) * (1 - 1 / math.exp(0.115 * rh)))
+    ew = (0.618 * (rh ** 0.753)
+          + 10 * math.exp((rh - 100) / 10)
+          + 0.18 * (21.1 - temp) * (1 - 1 / math.exp(0.115 * rh)))
+
+    if mo > ed:
+        kd = (0.424 * (1 - (rh / 100) ** 1.7)
+              + 0.0694 * math.sqrt(wind) * (1 - (rh / 100) ** 8))
+        ko = kd * 0.581 * math.exp(0.0365 * temp)
+        m  = ed + (mo - ed) * 10 ** (-ko)
+    elif mo < ew:
+        kw = (0.424 * (1 - ((100 - rh) / 100) ** 1.7)
+              + 0.0694 * math.sqrt(wind) * (1 - ((100 - rh) / 100) ** 8))
+        ko = kw * 0.581 * math.exp(0.0365 * temp)
+        m  = ew - (ew - mo) * 10 ** (-ko)
+    else:
+        m = mo
+
+    m    = max(0.0, min(m, 250.0))
+    ffmc = 59.5 * (250 - m) / (147.2 + m)
+    ffmc = max(0.0, min(ffmc, 101.0))
+
+    # ISI
+    fm  = 147.2 * (101 - ffmc) / (59.5 + ffmc)
+    fw  = math.exp(0.05039 * wind)
+    ff  = 91.9 * math.exp(-0.1386 * fm) * (1 + (fm ** 5.31) / 4.93e7)
+    isi = 0.208 * fw * ff
+
+    # BUI
+    if rain <= 1.5:
+        pr = bui_prev
+    else:
+        b  = 0.092 * rain - 0.1386
+        pr = max(0.0, bui_prev - 1.65 * b * math.exp(bui_prev / 64.0 - 3.0))
+
+    dmc_approx = max(1.0, (1.894 * (temp + 1.1) * (100 - rh) * 0.0001 * 14.4) + pr)
+    dc_approx  = max(1.0, dmc_approx * 1.8)
+
+    if dmc_approx <= 0.4 * dc_approx:
+        bui = 0.8 * dmc_approx * dc_approx / (dmc_approx + 0.4 * dc_approx)
+    else:
+        bui = dmc_approx - (1 - 0.8 * dc_approx / (dmc_approx + 0.4 * dc_approx)) * (
+            0.92 + (0.0114 * dmc_approx) ** 1.7)
+    bui = max(0.0, bui)
+
+    # FWI
+    fd = (1000 / (25 + 108.64 * math.exp(-0.023 * bui))
+          if bui > 80
+          else 0.626 * (bui ** 0.809) + 2)
+    b  = 0.1 * isi * fd
+    fwi = (math.exp(2.72 * (0.434 * math.log(b)) ** 0.647)
+           if b > 1 else b)
+
+    return {
+        "ffmc": round(ffmc, 2),
+        "isi":  round(isi,  2),
+        "bui":  round(bui,  2),
+        "fwi":  round(fwi,  2),
+    }
+
+
 # ─── Weather fetch (live Open-Meteo) ─────────────────────────────────────────
 
 def snap(val, grid=None):
@@ -72,7 +155,9 @@ def fetch_live_weather(lat, lon, date_str):
         "&daily=temperature_2m_max,relative_humidity_2m_mean,"
         "wind_speed_10m_max,wind_direction_10m_dominant,"
         "precipitation_sum,soil_moisture_0_to_7cm_mean,"
-        "et0_fao_evapotranspiration"
+        "et0_fao_evapotranspiration,"
+        "vapor_pressure_deficit_max,"
+        "dew_point_2m_mean"
         "&timezone=Asia%2FKolkata"
     )
     try:
@@ -81,13 +166,15 @@ def fetch_live_weather(lat, lon, date_str):
         if not d or "time" not in d:
             return None
         return {
-            "temp_max":      float(d.get("temperature_2m_max",       [30])[0] or 30),
-            "humidity_mean": float(d.get("relative_humidity_2m_mean",[55])[0] or 55),
-            "wind_max":      float(d.get("wind_speed_10m_max",        [10])[0] or 10),
+            "temp_max":      float(d.get("temperature_2m_max",        [30])[0] or 30),
+            "humidity_mean": float(d.get("relative_humidity_2m_mean", [55])[0] or 55),
+            "wind_max":      float(d.get("wind_speed_10m_max",         [10])[0] or 10),
             "wind_direction":float(d.get("wind_direction_10m_dominant",[225])[0] or 225),
-            "precip_day":    float(d.get("precipitation_sum",         [0])[0]  or 0),
+            "precip_day":    float(d.get("precipitation_sum",          [0])[0]  or 0),
             "soil_moisture": float(d.get("soil_moisture_0_to_7cm_mean",[0.2])[0] or 0.2),
             "evapotransp":   float(d.get("et0_fao_evapotranspiration", [4])[0]  or 4),
+            "vpd_max":       float(d.get("vapor_pressure_deficit_max", [2.0])[0] or 2.0),
+            "dewpoint_mean": float(d.get("dew_point_2m_mean",          [18.0])[0] or 18.0),
         }
     except Exception:
         return None
@@ -98,7 +185,7 @@ def fetch_live_weather(lat, lon, date_str):
 def build_features(lat, lon, date, weather_override=None,
                    brightness=300.0, frp=5.0, confidence=60.0):
     """
-    Build a single feature vector matching FEATURE_COLS order.
+    Build a single 31-feature vector matching FEATURE_COLS order.
     weather_override: dict with live weather values (optional; uses defaults if None).
     """
     month = date.month
@@ -109,27 +196,57 @@ def build_features(lat, lon, date, weather_override=None,
         temp_max=32.0, humidity_mean=55.0, wind_max=12.0,
         wind_direction=225.0, precip_day=0.0, precip_30d=15.0,
         soil_moisture=0.18, evapotransp=4.5,
+        vpd_max=2.0, dewpoint_mean=18.0,
         lai_high_veg=1.4, lai_low_veg=0.9, lai_total=2.3,
     )
     if weather_override:
         wx.update(weather_override)
-        # precip_30d not available from single-day fetch — approximate
         if "precip_30d" not in weather_override:
             wx["precip_30d"] = wx["precip_day"] * 15
 
+    # Compute FWI components from weather
+    fwi_vals = compute_fwi(
+        temp=wx["temp_max"],
+        rh=wx["humidity_mean"],
+        wind_ms=wx["wind_max"],
+        rain=wx["precip_day"],
+    )
+
     feat_map = {
+        # Location
         "lat":        lat,
         "lon":        lon,
         "lat_norm":   (lat - INDIA_BBOX["south"]) / (INDIA_BBOX["north"] - INDIA_BBOX["south"]),
         "lon_norm":   (lon - INDIA_BBOX["west"])  / (INDIA_BBOX["east"]  - INDIA_BBOX["west"]),
+        # Time (cyclical encoding)
         "month_sin":  math.sin(2 * math.pi * month / 12),
         "month_cos":  math.cos(2 * math.pi * month / 12),
         "doy_sin":    math.sin(2 * math.pi * doy   / 365),
         "doy_cos":    math.cos(2 * math.pi * doy   / 365),
+        # Satellite
         "brightness": brightness,
         "frp":        frp,
         "confidence": confidence,
-        **wx,
+        # Weather
+        "temp_max":      wx["temp_max"],
+        "humidity_mean": wx["humidity_mean"],
+        "wind_max":      wx["wind_max"],
+        "wind_direction":wx["wind_direction"],
+        "precip_day":    wx["precip_day"],
+        "precip_30d":    wx["precip_30d"],
+        "soil_moisture": wx["soil_moisture"],
+        "evapotransp":   wx["evapotransp"],
+        "vpd_max":       wx["vpd_max"],
+        "dewpoint_mean": wx["dewpoint_mean"],
+        # FWI components (computed)
+        "ffmc": fwi_vals["ffmc"],
+        "isi":  fwi_vals["isi"],
+        "bui":  fwi_vals["bui"],
+        "fwi":  fwi_vals["fwi"],
+        # Vegetation
+        "lai_high_veg": wx["lai_high_veg"],
+        "lai_low_veg":  wx["lai_low_veg"],
+        "lai_total":    wx["lai_total"],
         # Terrain defaults (flat, mid-elevation India average)
         "elevation":  500.0,
         "slope":      8.0,
@@ -169,7 +286,7 @@ def predict():
     Set fetch_weather=true to pull live Open-Meteo weather for the date.
     """
     if MODEL is None:
-        return jsonify({"error": "Model not loaded."}), 503
+        return jsonify({"error": "Model not loaded. Run train_model.py first."}), 503
 
     data = request.get_json(force=True)
     try:
@@ -183,9 +300,9 @@ def predict():
 
     if not (INDIA_BBOX["south"] <= lat <= INDIA_BBOX["north"] and
             INDIA_BBOX["west"]  <= lon <= INDIA_BBOX["east"]):
-        return jsonify({"error": "Coordinates outside India"}), 400
+        return jsonify({"error": "Coordinates outside India bounding box"}), 400
 
-    # Optionally fetch real weather
+    # Optionally fetch real weather from Open-Meteo
     wx = None
     if data.get("fetch_weather", False):
         wx = fetch_live_weather(lat, lon, date.date().isoformat())
@@ -234,7 +351,7 @@ def heatmap():
     lats = np.arange(bbox["south"], bbox["north"], res)
     lons = np.arange(bbox["west"],  bbox["east"],  res)
 
-    # Build feature matrix (no per-cell weather to keep response fast)
+    # Build feature matrix (no per-cell weather fetch to keep response fast)
     rows = [build_features(float(lat), float(lon), date)
             for lat in lats for lon in lons]
 
@@ -299,4 +416,4 @@ def heatmap_india():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=PORT,
-            debug=os.environ.get("DEBUG","false").lower()=="true")
+            debug=os.environ.get("DEBUG", "false").lower() == "true")
